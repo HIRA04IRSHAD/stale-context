@@ -1,0 +1,738 @@
+// Plan viewer, runs in the browser. All text from the plan data goes into
+// the page with textContent, never as HTML.
+(function () {
+  'use strict';
+  var MODE = window.VIEW_MODE || 'story';
+  var TOKEN = window.VIEW_TOKEN || null;
+  var CAN_EDIT = MODE === 'live' && !!TOKEN;
+  var data = JSON.parse(document.getElementById('view-data').textContent);
+  if (!data.notes) data.notes = [];
+  var step = data.events.length; // replay position: how many events are applied
+  var atEnd = true;
+  var selected = null;
+  var playing = null;
+  var live = true;
+  var lastJson = null;
+  var drafts = {};       // unsaved note text, by form key
+  var editing = null;    // id of the note being edited
+  var confirmDel = null; // id of the note waiting for "Delete?"
+  var noteError = '';
+  var busy = false;
+  var helpOpen = true;
+  try { helpOpen = window.localStorage.getItem('stale-context-help') !== 'hidden'; } catch (e) { /* storage off */ }
+  // Light or dark: your choice is remembered; until you pick, it follows the computer.
+  var theme = null;
+  try { theme = window.localStorage.getItem('stale-context-theme'); } catch (e) { /* storage off */ }
+  if (theme !== 'light' && theme !== 'dark') theme = null;
+  function systemDark() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  }
+  function shownTheme() { return theme || (systemDark() ? 'dark' : 'light'); }
+  function applyTheme() {
+    var root = document.documentElement;
+    if (!root) return;
+    if (theme) root.setAttribute('data-theme', theme); else root.removeAttribute('data-theme');
+  }
+  function setTheme(t) {
+    theme = t;
+    try { window.localStorage.setItem('stale-context-theme', t); } catch (e) { /* storage off */ }
+    applyTheme();
+    render();
+  }
+  applyTheme();
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  var STATUSES = ['chosen', 'proposed', 'tried', 'failed', 'dropped'];
+  var WORDS = { chosen: 'Current', failed: 'Failed', dropped: 'Dropped', proposed: 'Proposed', tried: 'Tried' };
+  var MEANS = {
+    chosen: 'The approach the agent is using right now.',
+    proposed: 'Suggested, but not tried yet.',
+    tried: 'Tried for a while, then the agent moved on.',
+    failed: 'Tried, and it did not work.',
+    dropped: 'Set aside without being tried.',
+  };
+  var W = 220, H = 70, GX = 24, GY = 56, PAD = 24, TOP = 52;
+  var ICONS = {
+    play: 'M4 2.5v11l9.5-5.5z',
+    pause: 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z',
+    end: 'M3 2.5v11l8-5.5zM11.5 2.5h2v11h-2z',
+    download: 'M7 1.5h2v7.1l2.6-2.6 1.4 1.4L8 12.4 3 7.4l1.4-1.4L7 8.6zM2 13h12v2H2z',
+    home: 'M8 1.6 1.4 7.2l.9 1L3 7.6V14.5h3.8v-4h2.4v4H13V7.6l.7.6.9-1z',
+    tree: 'M4 1.2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zm0 9.2a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zm8-4.6a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM3.3 5.4h1.4v5.2H3.3zM4.7 7.3h5.2v1.4H4.7z',
+    check: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm3.3 4.5 1 1-5.2 5.6-3.4-3.3 1-1 2.4 2.3z',
+    layers: 'M8 1.8 1 5.4l7 3.6 7-3.6zM2.7 8.1 1 9l7 3.6L15 9l-1.7-.9L8 10.8z',
+    file: 'M3.5 1h6l3 3v11h-9zM5.5 8h5v1.2h-5zm0 2.5h5v1.2h-5z',
+    note: 'M2.5 2h11v9l-3 3h-8zM4.5 5h7v1.2h-7zm0 2.5h7v1.2h-7zm0 2.5h4v1.2h-4z',
+    clock: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-.7 3h1.4v3.7l2.6 1.6-.7 1.2-3.3-2z',
+    sun: 'M8 4.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zM7.3 0h1.4v2.4H7.3zm0 13.6h1.4V16H7.3zM0 7.3h2.4v1.4H0zm13.6 0H16v1.4h-2.4zM2 3l1-1 1.7 1.7-1 1zm9.3 9.3 1-1L14 13l-1 1zM2 13l1.7-1.7 1 1L3 14zm9.3-9.3L13 2l1 1-1.7 1.7z',
+    moon: 'M6.4 1.2a6.9 6.9 0 1 0 8.4 8.4A5.6 5.6 0 0 1 6.4 1.2z',
+    arrow: 'M8.6 3.4 13.2 8l-4.6 4.6-1-1L10.5 8.7H2.8V7.3h7.7L7.6 4.4z',
+    help: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm.9 11.2H7.1v-1.7h1.8zm1.6-5.6c-.3.5-.8.9-1.3 1.2-.4.3-.5.5-.5 1v.3H7.1v-.4c0-.8.3-1.3 1-1.8.5-.3.8-.6.8-1.1 0-.5-.4-.8-.9-.8-.6 0-1 .4-1 1H5.2C5.3 3.9 6.4 3 8 3c1.6 0 2.8.9 2.8 2.3 0 .5-.1.9-.3 1.3z',
+  };
+
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'cls') e.className = attrs[k];
+      else if (k === 'value') e.value = attrs[k];
+      else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function svg(tag, attrs, kids) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs || {}) {
+      if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'cls') e.setAttribute('class', attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+    return e;
+  }
+  function icon(name) {
+    return svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, [svg('path', { d: ICONS[name], 'fill-rule': 'evenodd' })]);
+  }
+  function fmt(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' +
+      d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  function byId(id) {
+    for (var i = 0; i < data.nodes.length; i++) if (data.nodes[i].id === id) return data.nodes[i];
+    return null;
+  }
+  function label(n) { return '#' + n.id + ' ' + n.name; }
+  function clip(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  // Up to two lines of a plan name, broken at a space where possible.
+  function wrap2(s, n) {
+    if (s.length <= n) return [s];
+    var cut = s.lastIndexOf(' ', n);
+    if (cut < n / 2) cut = n;
+    return [s.slice(0, cut).trim(), clip(s.slice(cut).trim(), n)];
+  }
+  function statusPill(status) { return el('span', { cls: 'status st-' + status, text: WORDS[status] || status, title: MEANS[status] || '' }); }
+  function pick(id) { selected = id; render(); }
+  function hint(text) { return el('p', { cls: 'hint', text: text }); }
+  function hintBar(text) { return el('p', { cls: 'hint bar', text: text }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function notesOn(planId) { return data.notes.filter(function (x) { return x.plan === planId; }); }
+
+  // ----- state of the tree after `k` events (for the replay) -----
+  function stateAt(k) {
+    var st = { visible: {}, status: {}, current: null, fresh: null };
+    for (var i = 0; i < k && i < data.events.length; i++) {
+      var e = data.events[i];
+      if (e.event === 'proposed') { st.visible[e.id] = true; st.status[e.id] = 'proposed'; }
+      else if (e.event === 'chosen') { st.visible[e.id] = true; st.status[e.id] = 'chosen'; st.current = e.id; }
+      else if (WORDS[e.event]) {
+        st.visible[e.id] = true; st.status[e.id] = e.event;
+        if (st.current === e.id) st.current = null;
+      }
+      if (i === k - 1) st.fresh = e.id;
+    }
+    // Plans with no history (older trees): show them as they are now.
+    data.nodes.forEach(function (n) {
+      if (!n.history || !n.history.length) { st.visible[n.id] = true; st.status[n.id] = n.status; }
+    });
+    if (k >= data.events.length) {
+      data.nodes.forEach(function (n) { st.visible[n.id] = true; st.status[n.id] = n.status; });
+      st.current = data.current;
+    }
+    return st;
+  }
+
+  // ----- layout: a simple tidy tree, computed on the full tree so boxes do not jump -----
+  function layout() {
+    var kids = {}, roots = [], ids = {};
+    data.nodes.forEach(function (n) { ids[n.id] = true; kids[n.id] = []; });
+    data.nodes.forEach(function (n) {
+      if (n.parent != null && ids[n.parent] && n.parent !== n.id) kids[n.parent].push(n);
+      else roots.push(n);
+    });
+    var pos = {}, seen = {}, x = 0, maxDepth = 0;
+    function place(n, depth) {
+      if (seen[n.id]) return null;
+      seen[n.id] = true;
+      maxDepth = Math.max(maxDepth, depth);
+      var cs = kids[n.id].map(function (c) { return place(c, depth + 1); }).filter(function (v) { return v != null; });
+      var cx;
+      if (!cs.length) { cx = x; x += 1; } else { cx = (cs[0] + cs[cs.length - 1]) / 2; }
+      pos[n.id] = { x: cx, depth: depth };
+      return cx;
+    }
+    roots.forEach(function (r) { place(r, 0); });
+    // Anything left (a loop in a hand-edited file) goes at the end.
+    data.nodes.forEach(function (n) { if (!seen[n.id]) { pos[n.id] = { x: x, depth: 0 }; x += 1; seen[n.id] = true; } });
+    var out = {};
+    Object.keys(pos).forEach(function (id) {
+      out[id] = { x: PAD + pos[id].x * (W + GX), y: TOP + pos[id].depth * (H + GY) };
+    });
+    return { pos: out, width: PAD * 2 + Math.max(1, x) * (W + GX) - GX, height: TOP + PAD + (maxDepth + 1) * (H + GY) - GY };
+  }
+
+  function drawTree(st) {
+    var wrap = el('div', { cls: 'tree-wrap' });
+    if (!data.nodes.length) {
+      wrap.appendChild(el('div', { cls: 'empty', text: 'No approaches recorded yet. They appear here as soon as the agent logs one with plan_add.' }));
+      return wrap;
+    }
+    var L = layout();
+    var s = svg('svg', { width: L.width, height: L.height, viewBox: '0 0 ' + L.width + ' ' + L.height, role: 'img', 'aria-label': 'Plan tree' });
+    s.appendChild(svg('defs', {}, [
+      svg('linearGradient', { id: 'flaggrad', x1: '0', y1: '0', x2: '1', y2: '0' }, [
+        svg('stop', { offset: '0', cls: 'g1' }), svg('stop', { offset: '1', cls: 'g2' }),
+      ]),
+      svg('marker', { id: 'arr', viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse' }, [
+        svg('path', { cls: 'arrowhead', d: 'M0 0 L10 5 L0 10 z' }),
+      ]),
+    ]));
+    var edges = svg('g');
+    data.nodes.forEach(function (n) {
+      if (!st.visible[n.id] || n.parent == null || !st.visible[n.parent]) return;
+      var a = L.pos[n.parent], b = L.pos[n.id];
+      if (!a || !b) return;
+      var x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y, my = (y1 + y2) / 2;
+      edges.appendChild(svg('path', { cls: 'edge', d: 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + my + ' ' + x2 + ' ' + my + ' ' + x2 + ' ' + y2 }));
+    });
+    data.nodes.forEach(function (n) {
+      if (!st.visible[n.id]) return;
+      n.borrowedFrom.forEach(function (b) {
+        if (!st.visible[b] || !L.pos[b]) return;
+        var a = L.pos[b], c = L.pos[n.id];
+        // From the top of the source box to the top of the borrowing box,
+        // arching over the boxes in between.
+        var right = c.x >= a.x ? 1 : -1;
+        var x1 = a.x + W / 2 + right * 40, y1 = a.y, x2 = c.x + W / 2 - right * 40, y2 = c.y;
+        var cy = Math.max(2, Math.min(y1, y2) - 30 - Math.abs(x2 - x1) / 10);
+        edges.appendChild(svg('path', { cls: 'borrow', 'marker-end': 'url(#arr)', d: 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + cy + ' ' + x2 + ' ' + cy + ' ' + x2 + ' ' + (y2 - 3) }));
+      });
+    });
+    s.appendChild(edges);
+    data.nodes.forEach(function (n) {
+      if (!st.visible[n.id]) return;
+      var p = L.pos[n.id];
+      var status = st.status[n.id] || n.status;
+      var cur = st.current === n.id;
+      var cls = 'node' + (cur ? ' current' : '') + (selected === n.id ? ' selected' : '') + (st.fresh === n.id && !atEnd ? ' fresh' : '');
+      var g = svg('g', { cls: cls, tabindex: '0', role: 'button', transform: 'translate(' + p.x + ' ' + p.y + ')' });
+      g.appendChild(svg('title', { text: label(n) + '. ' + (MEANS[status] || status) + (n.summary ? ' ' + n.summary : '') + ' Click for details.' }));
+      var lift = svg('g', { cls: 'lift' });
+      lift.appendChild(svg('rect', { cls: 'card', width: W, height: H, rx: 14 }));
+      lift.appendChild(svg('rect', { cls: 'outline', x: 0.5, y: 0.5, width: W - 1, height: H - 1, rx: 14 }));
+      lift.appendChild(svg('rect', { cls: 't-' + status, x: 12, y: 14, width: 26, height: 26, rx: 8 }));
+      lift.appendChild(svg('circle', { cls: 's-' + status, cx: 25, cy: 27, r: 4.5 }));
+      var lines = wrap2(n.name, 22);
+      lines.forEach(function (line, li) {
+        lift.appendChild(svg('text', { cls: 'name', x: 48, y: (lines.length === 1 ? 32 : 24) + li * 16, text: line }));
+      });
+      var count = notesOn(n.id).length;
+      lift.appendChild(svg('text', { cls: 'meta', x: 48, y: 59, text: (WORDS[status] || status) + (count ? '  ·  ' + plural(count, 'note', 'notes') : '') }));
+      lift.appendChild(svg('text', { cls: 'nid', x: W - 14, y: 59, 'text-anchor': 'end', text: '#' + n.id }));
+      g.appendChild(lift);
+      if (cur) {
+        g.appendChild(svg('g', { cls: 'flag', transform: 'translate(' + (W - 96) + ' -9)' }, [
+          svg('rect', { width: 84, height: 18, rx: 9, fill: 'url(#flaggrad)' }),
+          svg('text', { x: 42, y: 12.5, 'text-anchor': 'middle', text: 'IN USE NOW' }),
+        ]));
+      }
+      g.addEventListener('click', function () { pick(n.id); });
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(n.id); } });
+      s.appendChild(g);
+    });
+    // A tree a little wider than the card is scaled to fit; a big one scrolls.
+    if (L.width < 1150) { s.style.maxWidth = '100%'; s.style.height = 'auto'; }
+    wrap.appendChild(s);
+    return wrap;
+  }
+
+  function sentence(e) {
+    var n = e.id != null ? byId(e.id) : null;
+    var name = n ? label(n) : '#' + e.id;
+    var why = e.note ? ': ' + e.note : '';
+    switch (e.event) {
+      case 'proposed': {
+        var p = n && n.parent != null ? byId(n.parent) : null;
+        return 'The agent suggested ' + name + (p ? ', building on ' + label(p) : '');
+      }
+      case 'chosen': return 'The agent started using ' + name + (e.note ? ' (' + e.note + ')' : '');
+      case 'failed': return name + ' did not work' + why;
+      case 'dropped': return 'The agent set aside ' + name + why;
+      case 'tried': return 'The agent tried ' + name + ' and moved on' + why;
+      case 'note': return 'The agent noted on ' + name + why;
+      case 'user-note': return 'You noted ' + (e.id != null ? 'on ' + name : 'about the project') + why;
+      default: return e.event + ' ' + name + why;
+    }
+  }
+
+  // ----- notes (yours) -----
+  function api(body, done) {
+    if (!CAN_EDIT || busy) return;
+    busy = true; noteError = '';
+    fetch('/api/notes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-stale-context-token': TOKEN },
+      body: JSON.stringify(body),
+    }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'The note was not saved.'); return j; });
+    }).then(function (j) {
+      busy = false;
+      if (done) done();
+      setData(j.data);
+      render();
+    }).catch(function (err) {
+      busy = false;
+      noteError = err && err.message ? err.message : 'The note was not saved.';
+      render();
+    });
+  }
+  function saveNew(key, plan) {
+    var text = (drafts[key] || '').trim();
+    if (!text) { noteError = 'Type a note first.'; render(); return; }
+    api({ action: 'add', plan: plan, text: text }, function () { delete drafts[key]; });
+  }
+  function noteBox(key, placeholder, onSave) {
+    var ta = el('textarea', { cls: 'note-input', rows: '3', 'data-key': key, placeholder: placeholder, 'aria-label': placeholder, maxlength: '2000', value: drafts[key] || '' });
+    ta.addEventListener('input', function () { drafts[key] = ta.value; });
+    ta.addEventListener('keydown', function (ev) { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); onSave(); } });
+    return ta;
+  }
+  function saveRow(onSave, text) {
+    return el('div', { cls: 'note-actions' }, [
+      el('span', { cls: 'hint', text: text }),
+      el('button', { cls: 'btn primary small', type: 'button', text: busy ? 'Saving…' : 'Save note', onclick: onSave }),
+    ]);
+  }
+  function noteForm(key, plan, placeholder) {
+    if (!CAN_EDIT) return null;
+    var save = function () { saveNew(key, plan); };
+    return el('div', { cls: 'note-form' }, [noteBox(key, placeholder, save), saveRow(save, 'Ctrl+Enter saves.')]);
+  }
+  function noteItem(n, showWhere) {
+    var head = el('div', { cls: 'note-head' });
+    if (showWhere) {
+      var p = n.plan != null ? byId(n.plan) : null;
+      if (p) head.appendChild(el('button', { cls: 'where linky', type: 'button', text: label(p), title: 'Show this approach', onclick: function () { pick(p.id); } }));
+      else head.appendChild(el('span', { cls: 'where', text: n.plan != null ? '#' + n.plan + ' (removed)' : 'Whole project' }));
+    }
+    head.appendChild(el('span', { cls: 'when', text: fmt(n.at) + (n.editedAt ? ' (edited)' : '') }));
+    if (CAN_EDIT && editing !== n.id) {
+      head.appendChild(el('span', { cls: 'note-tools' }, [
+        el('button', { cls: 'textbtn', type: 'button', text: 'Edit', onclick: function () { editing = n.id; confirmDel = null; drafts['edit:' + n.id] = n.text; noteError = ''; render(); } }),
+        el('button', { cls: 'textbtn danger', type: 'button', text: 'Delete', onclick: function () { confirmDel = n.id; editing = null; render(); } }),
+      ]));
+    }
+    var kids = [head];
+    if (editing === n.id) {
+      var key = 'edit:' + n.id;
+      var save = function () {
+        var text = (drafts[key] || '').trim();
+        if (!text) { noteError = 'A note needs some text. Use Delete to remove it.'; render(); return; }
+        api({ action: 'edit', id: n.id, text: text }, function () { delete drafts[key]; editing = null; });
+      };
+      kids.push(noteBox(key, 'Edit your note', save));
+      kids.push(el('div', { cls: 'note-actions' }, [
+        el('span', {}),
+        el('button', { cls: 'btn small', type: 'button', text: 'Cancel', onclick: function () { editing = null; delete drafts[key]; render(); } }),
+        el('button', { cls: 'btn primary small', type: 'button', text: 'Save', onclick: save }),
+      ]));
+    } else {
+      kids.push(el('p', { cls: 'note-text', text: n.text }));
+    }
+    if (confirmDel === n.id) {
+      kids.push(el('div', { cls: 'confirm' }, [
+        el('span', { text: 'Delete this note? This cannot be undone.' }),
+        el('button', { cls: 'btn small', type: 'button', text: 'Keep it', onclick: function () { confirmDel = null; render(); } }),
+        el('button', { cls: 'btn danger small', type: 'button', text: 'Delete', onclick: function () { api({ action: 'delete', id: n.id }, function () { confirmDel = null; }); } }),
+      ]));
+    }
+    return el('li', { cls: 'note' }, kids);
+  }
+  function errorLine() { return noteError ? el('p', { cls: 'note-error', role: 'alert', text: noteError }) : null; }
+
+  // ----- header, help and summary -----
+  function logo() {
+    return svg('svg', { cls: 'logo', viewBox: '0 0 26 26', 'aria-hidden': 'true' }, [
+      svg('defs', {}, [svg('linearGradient', { id: 'logograd', x1: '0', y1: '0', x2: '1', y2: '1' }, [
+        svg('stop', { offset: '0', cls: 'g1' }), svg('stop', { offset: '1', cls: 'g2' }),
+      ])]),
+      svg('rect', { width: 26, height: 26, rx: 8, fill: 'url(#logograd)' }),
+      svg('path', { d: 'M8 8v10M8 13h10', stroke: '#ffffff', 'stroke-width': 1.6, fill: 'none' }),
+      svg('circle', { cx: 8, cy: 8, r: 2.6, fill: '#ffffff' }),
+      svg('circle', { cx: 8, cy: 18, r: 2.6, fill: '#ffffff' }),
+      svg('circle', { cx: 18, cy: 13, r: 2.6, fill: '#ffffff' }),
+    ]);
+  }
+  function themeSwitch() {
+    var now = shownTheme();
+    function opt(t, ic, word) {
+      return el('button', { cls: 'seg' + (now === t ? ' on' : ''), type: 'button', 'aria-pressed': now === t ? 'true' : 'false', title: word + ' look', onclick: function () { setTheme(t); } }, [icon(ic), el('span', { text: word })]);
+    }
+    return el('div', { cls: 'segs', role: 'group', 'aria-label': 'Light or dark look' }, [opt('light', 'sun', 'Light'), opt('dark', 'moon', 'Dark')]);
+  }
+  function topbar() {
+    var actions = el('div', { cls: 'top-actions' }, [
+      themeSwitch(),
+      el('button', { cls: 'btn ghost' + (helpOpen ? ' on' : ''), type: 'button', 'aria-pressed': helpOpen ? 'true' : 'false', title: helpOpen ? 'Hide the quick guide' : 'Show a quick guide to this page', onclick: function () { setHelp(!helpOpen); } }, [icon('help'), 'Help']),
+    ]);
+    if (MODE === 'live') {
+      actions.appendChild(el('span', { cls: 'chip ' + (live ? 'live' : 'off'), title: live ? 'This page checks for changes every 2 seconds.' : 'The viewer has stopped. Start it again with the view command.' },
+        [el('span', { cls: 'dot' }), live ? 'Live' : 'Viewer stopped']));
+      actions.appendChild(el('a', { cls: 'btn primary', href: '/export', title: 'Download everything here, notes included, as one HTML file you can share' }, [icon('download'), 'Export story']));
+    } else {
+      actions.appendChild(el('span', { cls: 'chip snap', title: 'A saved copy. It does not update.' }, [el('span', { cls: 'dot' }), 'Saved copy, ' + fmt(data.generatedAt)]));
+    }
+    return el('header', { cls: 'topbar' }, [
+      el('div', { cls: 'brand' }, [logo(), el('span', { cls: 'brand-name', text: 'stale-context' })]),
+      actions,
+    ]);
+  }
+  function pageHead() {
+    return el('section', { cls: 'page-head', id: 'top' }, [
+      el('div', { cls: 'eyebrow', text: 'Plan viewer' }),
+      el('h1', { text: data.project }),
+      el('p', { cls: 'lede', text: 'Every approach your coding agent considered for this project, and where things stand now.' }),
+    ]);
+  }
+  function setHelp(open) {
+    helpOpen = open;
+    try { window.localStorage.setItem('stale-context-help', open ? 'shown' : 'hidden'); } catch (e) { /* storage off */ }
+    render();
+  }
+  function helpCard() {
+    if (!helpOpen) return null;
+    var items = [
+      ['What this shows', 'Every approach your coding agent considered for this project, and which one it is using now.'],
+      ['Reading the tree', 'Each card is one approach. A line down means "built on top of". A dashed blue arrow means "borrowed an idea from". The colour shows how it went.'],
+      ['Click a card', 'See why the agent picked it or moved on, which files it changed, and add your own notes.'],
+      ['Replay', 'Press play or drag the slider under the tree to watch the plans grow step by step. The end button brings you back to now.'],
+    ];
+    return el('section', { cls: 'help panel' }, [
+      el('div', { cls: 'help-title' }, [el('h2', { text: 'New here? A quick guide' })]),
+      el('div', { cls: 'help-grid' }, items.map(function (it, i) {
+        return el('div', { cls: 'help-item' }, [el('span', { cls: 'help-n', text: String(i + 1) }), el('div', {}, [el('b', { text: it[0] }), el('p', { text: it[1] })])]);
+      })),
+      el('div', { cls: 'help-foot' }, [el('button', { cls: 'btn small', type: 'button', text: 'Got it, hide this', onclick: function () { setHelp(false); } })]),
+    ]);
+  }
+
+  function overview(st) {
+    var count = { chosen: 0, proposed: 0, tried: 0, failed: 0, dropped: 0 }, total = 0;
+    data.nodes.forEach(function (n) {
+      if (!st.visible[n.id]) return;
+      total++;
+      var s = st.status[n.id] || n.status;
+      if (count[s] != null) count[s]++;
+    });
+    var cur = st.current != null ? byId(st.current) : null;
+    var left = count.tried + count.failed + count.dropped;
+    var rows = (data.files && data.files.rows) || [];
+    var changed = rows.filter(function (r) { return r.status !== 'current'; }).length;
+    function tile(ic, tone, k, v, sub, vcls) {
+      return el('div', { cls: 'stat' }, [
+        el('span', { cls: 'stat-icon ' + tone }, [icon(ic)]),
+        el('div', { cls: 'stat-body' }, [
+          el('div', { cls: 'k', text: k }),
+          el('div', { cls: 'v' + (vcls ? ' ' + vcls : ''), title: v, text: v }),
+          el('div', { cls: 'sub', text: sub }),
+        ]),
+      ]);
+    }
+    var leftBits = [];
+    if (count.failed) leftBits.push(count.failed + ' failed');
+    if (count.tried) leftBits.push(count.tried + ' tried');
+    if (count.dropped) leftBits.push(count.dropped + ' dropped');
+
+    // The approach in use, on a soft gradient card, with a bar of how the rest went.
+    var bar = el('div', { cls: 'mix', role: 'img', 'aria-label': STATUSES.map(function (s) { return count[s] + ' ' + WORDS[s].toLowerCase(); }).join(', ') });
+    STATUSES.forEach(function (s) {
+      if (count[s]) bar.appendChild(el('span', { cls: 'mix-' + s, style: 'flex-grow:' + count[s], title: count[s] + ' ' + WORDS[s].toLowerCase() + ': ' + MEANS[s] }));
+    });
+    var hero = el('section', { cls: 'hero' }, [
+      el('span', { cls: 'orb', 'aria-hidden': 'true' }),
+      el('div', { cls: 'hero-k', text: 'In use now' }),
+      el('div', { cls: 'hero-v', text: cur ? cur.name : 'No approach picked yet' }),
+      el('p', { cls: 'hero-sub', text: cur ? (cur.summary || 'The approach the agent is following right now.') : 'Once the agent picks an approach, it shows here.' }),
+      el('div', { cls: 'hero-foot' }, [
+        cur ? el('a', { cls: 'btn light', href: '#tree', onclick: function () { pick(cur.id); } }, ['See details', el('span', { cls: 'go' }, [icon('arrow')])]) : null,
+        total ? bar : null,
+      ]),
+    ]);
+    var tiles = el('div', { cls: 'stats' }, [
+      tile('tree', 'peach', 'Approaches considered', String(total), count.proposed ? count.proposed + ' still waiting to be tried' : 'None waiting to be tried'),
+      tile('layers', 'sand', 'Moved on from', String(left), left ? leftBits.join(', ') : 'Nothing set aside yet'),
+      tile('file', changed ? 'rose' : 'sage', 'Files out of date', rows.length ? String(changed) : 'None tracked', rows.length
+        ? 'Changed after the agent read them, of ' + plural(rows.length, 'file', 'files') + ' read'
+        : 'Appears once the agent reads files', changed ? 'warn' : ''),
+      tile('note', 'amber', 'Your notes', String(data.notes.length), data.notes.length ? 'Saved with the plan tree' : (CAN_EDIT ? 'Add one on any approach' : 'None in this copy')),
+    ]);
+    return el('div', { cls: 'overview' }, [hero, tiles]);
+  }
+
+  // ----- the inspector on the right -----
+  function cpRow(name, cp) {
+    var v;
+    if (!cp) v = el('dd', { cls: 'muted', text: 'Not saved' });
+    else if (cp.error) v = el('dd', { cls: 'muted', text: 'Not saved (' + cp.error + ')' });
+    else v = el('dd', {}, [el('span', { cls: 'code', text: cp.commit }), ' on ' + (cp.branch || 'detached HEAD'), el('div', { cls: 'when', text: fmt(cp.at) })]);
+    return [el('dt', { text: name }), v];
+  }
+  function section(title, why, kids) {
+    return el('div', { cls: 'section' }, [el('h3', { text: title }), why ? hint(why) : null].concat(kids));
+  }
+  function planLink(n) {
+    return el('li', {}, [el('button', { cls: 'linky row', type: 'button', onclick: function () { pick(n.id); } }, [statusPill(n.status), ' ' + label(n)])]);
+  }
+
+  function drawPanel(st) {
+    var box = el('aside', { cls: 'panel inspector' });
+    var n = selected != null ? byId(selected) : null;
+    if (!n) n = byId(st.current) || data.nodes[data.nodes.length - 1] || null;
+    if (!n) {
+      box.appendChild(section('Details', null, [el('p', { cls: 'muted', text: 'Click an approach in the tree to see its details and add notes.' })]));
+      return box;
+    }
+    var status = st.status[n.id] || n.status;
+    box.appendChild(el('div', { cls: 'section' }, [
+      el('div', { cls: 'status-row' }, [statusPill(status), el('span', { cls: 'nid', text: '#' + n.id }), st.current === n.id ? el('span', { cls: 'here', text: 'In use now' }) : null]),
+      el('div', { cls: 'title', text: n.name }),
+      n.summary ? el('p', { cls: 'summary', text: n.summary }) : null,
+      hint(MEANS[status] || ''),
+    ]));
+
+    var parent = n.parent != null ? byId(n.parent) : null;
+    var kv = el('dl', { cls: 'kv' }, [
+      el('dt', { text: 'Built on' }), el('dd', { text: parent ? label(parent) : 'Nothing, it is a starting idea' }),
+      el('dt', { text: 'First suggested' }), el('dd', { text: fmt(n.createdAt) || 'Unknown' }),
+    ]);
+    if (n.borrowedFrom.length) {
+      kv.appendChild(el('dt', { text: 'Borrows ideas from' }));
+      kv.appendChild(el('dd', { text: n.borrowedFrom.map(function (b) { var s = byId(b); return s ? label(s) : '#' + b; }).join(', ') }));
+    }
+    box.appendChild(section('Overview', null, [kv]));
+
+    var mine = notesOn(n.id);
+    box.appendChild(section('Your notes', CAN_EDIT ? (mine.length ? null : 'Write down anything you want to remember about this approach.') : (mine.length ? null : 'No notes in this copy.'), [
+      mine.length ? el('ul', { cls: 'notes' }, mine.map(function (x) { return noteItem(x, false); })) : null,
+      noteForm('add:plan:' + n.id, n.id, 'Add a note about this approach'),
+      errorLine(),
+    ]));
+
+    if (n.reason && status !== 'chosen' && status !== 'proposed') box.appendChild(section('Why the agent moved on', null, [el('p', { cls: 'callout', text: n.reason })]));
+    if (n.details) box.appendChild(section('How it works', null, [el('div', { cls: 'details', text: n.details })]));
+    var kids = data.nodes.filter(function (c) { return c.parent === n.id; });
+    if (kids.length) box.appendChild(section('Built on top of this', 'Approaches that started from this one. Click one to open it.', [el('ul', {}, kids.map(planLink))]));
+    box.appendChild(section('Files the agent changed', 'While this approach was in use.', [n.files.length
+      ? el('ul', {}, n.files.map(function (f) { return el('li', { cls: 'mono', text: f }); }))
+      : el('p', { cls: 'muted', text: 'None recorded.' })]));
+    box.appendChild(section('Saved copies of the code', 'Taken from git when the agent started and stopped using this approach, so the code can be put back to either point later.',
+      [el('dl', { cls: 'kv' }, cpRow('When it started', n.checkpoints.start).concat(cpRow('When it was left', n.checkpoints.end)))]));
+    box.appendChild(section('What happened', null, [el('ul', { cls: 'hist' }, n.history.map(function (h) {
+      return el('li', {}, [el('span', { cls: 'ev-name', text: h.event === 'chosen' ? 'Started using it' : h.event === 'note' ? 'Agent note' : h.event }), h.note ? el('span', { cls: 'muted', text: ': ' + h.note }) : null, el('span', { cls: 'when', text: fmt(h.at) })]);
+    }))]));
+    return box;
+  }
+
+  // ----- replay controls -----
+  function drawReplay() {
+    var max = data.events.length;
+    var box = el('div', { cls: 'replay' });
+    var play = el('button', { cls: 'btn icon', type: 'button', title: playing ? 'Pause' : 'Replay from the start', 'aria-label': playing ? 'Pause' : 'Replay' }, [icon(playing ? 'pause' : 'play')]);
+    play.addEventListener('click', function () {
+      if (playing) { stop(); render(); return; }
+      if (step >= max) step = 0;
+      atEnd = false;
+      playing = setInterval(function () {
+        step++;
+        if (step >= max) { step = max; atEnd = true; stop(); }
+        render();
+      }, 900);
+      render();
+    });
+    var slider = el('input', { type: 'range', min: '0', max: String(max), value: String(step), 'aria-label': 'Replay step' });
+    slider.addEventListener('input', function () { stop(); step = Number(slider.value); atEnd = step >= max; render(); });
+    var now = el('button', { cls: 'btn icon', type: 'button', title: 'Back to now', 'aria-label': 'Back to now' }, [icon('end')]);
+    now.addEventListener('click', backToNow);
+    box.appendChild(el('span', { cls: 'replay-label', text: 'Replay history' }));
+    box.appendChild(play);
+    box.appendChild(slider);
+    box.appendChild(el('span', { cls: 'pos', text: 'step ' + step + ' / ' + max }));
+    box.appendChild(now);
+    var e = data.events[step - 1];
+    var txt = !max ? [el('span', { text: 'Nothing to replay yet.' })]
+      : step === 0 ? [el('span', { text: 'Before the first approach was suggested.' })]
+      : [el('b', { text: (step >= max ? 'Latest step: ' : 'Step ' + step + ': ') }), sentence(e), e.at ? el('span', { cls: 'when', text: '  ' + fmt(e.at) }) : null];
+    return [box, el('div', { cls: 'step', 'aria-live': 'polite' }, txt)];
+  }
+  function backToNow() { stop(); step = data.events.length; atEnd = true; render(); }
+  function stop() { if (playing) { clearInterval(playing); playing = null; } }
+  function pastBanner() {
+    var max = data.events.length;
+    if (step >= max) return null;
+    var e = data.events[step - 1];
+    return el('div', { cls: 'past', role: 'status' }, [
+      el('b', { text: playing ? 'Replaying.' : 'You are looking at the past.' }),
+      el('span', { text: ' The tree shows how things stood at step ' + step + ' of ' + max + (e && e.at ? ' (' + fmt(e.at) + ')' : '') + '.' }),
+      el('button', { cls: 'btn small', type: 'button', text: 'Back to now', onclick: backToNow }),
+    ]);
+  }
+
+  // ----- timeline, notes list and files -----
+  function drawTimeline() {
+    var box = el('section', { cls: 'panel timeline', id: 'history' }, [
+      el('div', { cls: 'panel-head' }, [el('h2', { text: 'How it was built' }), el('span', { cls: 'count', text: plural(data.events.length, 'step', 'steps') + ', oldest first' })]),
+      hintBar('Click a step to see the tree as it was then.'),
+    ]);
+    if (!data.events.length) { box.appendChild(el('p', { cls: 'pad muted', text: 'The story fills in as approaches are suggested and picked.' })); return box; }
+    var ol = el('ol');
+    data.events.forEach(function (e, i) {
+      var cls = 'ev ' + (i < step ? 'past-ev' : 'future') + (i === step - 1 ? ' at' : '');
+      var li = el('li', { cls: cls, tabindex: '0' }, [
+        el('span', { cls: 'n', text: String(i + 1) }),
+        el('span', { cls: 'txt' }, [el('span', { cls: 'dot ' + e.event }), sentence(e)]),
+        el('span', { cls: 'when', text: fmt(e.at) }),
+      ]);
+      var go = function () { stop(); step = i + 1; atEnd = step >= data.events.length; if (e.id != null) selected = e.id; render(); };
+      li.addEventListener('click', go);
+      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
+      ol.appendChild(li);
+    });
+    box.appendChild(el('div', { cls: 'scroll' }, [ol]));
+    return box;
+  }
+
+  function drawNotes() {
+    var list = data.notes.slice().reverse();
+    var box = el('section', { cls: 'panel notes-panel', id: 'notes' }, [
+      el('div', { cls: 'panel-head' }, [el('h2', { text: 'Your notes' }),
+        el('span', { cls: 'count', text: list.length ? plural(list.length, 'note', 'notes') + ', newest first' : '' })]),
+      hintBar(CAN_EDIT
+        ? 'Record decisions, reminders or anything to check later. Notes are saved on this computer, and the agent sees them at the start of its next session.'
+        : 'Notes written in the live viewer.'),
+    ]);
+    var body = el('div', { cls: 'pad' });
+    if (CAN_EDIT) {
+      var sel = el('select', { cls: 'about', 'aria-label': 'What the note is about' }, [el('option', { value: '', text: 'The whole project' })].concat(
+        data.nodes.map(function (n) { return el('option', { value: String(n.id), text: label(n) }); })));
+      sel.value = drafts.about || '';
+      sel.addEventListener('change', function () { drafts.about = sel.value; });
+      var save = function () { saveNew('add:project', drafts.about ? Number(drafts.about) : null); };
+      body.appendChild(el('div', { cls: 'note-form' }, [
+        el('label', { cls: 'about-row' }, [el('span', { cls: 'muted', text: 'About' }), sel]),
+        noteBox('add:project', 'Write a note: a decision, a reminder, something to check later', save),
+        saveRow(save, 'Ctrl+Enter saves.'),
+      ]));
+      var err = errorLine();
+      if (err) body.appendChild(err);
+    } else if (!list.length) {
+      body.appendChild(el('p', { cls: 'muted', text: 'No notes in this copy.' }));
+    }
+    if (list.length) body.appendChild(el('ul', { cls: 'notes' }, list.map(function (x) { return noteItem(x, true); })));
+    box.appendChild(el('div', { cls: 'scroll tall' }, [body]));
+    return box;
+  }
+
+  function drawFiles() {
+    var f = data.files || { rows: [] };
+    var changed = f.rows.filter(function (r) { return r.status !== 'current'; }).length;
+    var box = el('section', { cls: 'panel files', id: 'files' }, [
+      el('div', { cls: 'panel-head' }, [el('h2', { text: 'Files the agent read' }),
+        el('span', { cls: 'count', text: f.rows.length ? plural(f.rows.length, 'file', 'files') + ' in its latest session, ' + changed + ' out of date' : '' })]),
+      hintBar('"Changed" means the file was edited after the agent read it, so the agent\'s copy is out of date. stale-context warns the agent before it relies on that copy.'),
+    ]);
+    if (!f.rows.length) { box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' })); return box; }
+    var body = el('tbody', {}, f.rows.map(function (r) {
+      return el('tr', {}, [
+        el('td', {}, [el('span', { cls: 'badge ' + r.status, text: r.status === 'stale' ? 'changed' : r.status === 'current' ? 'up to date' : r.status })]),
+        el('td', { cls: 'path mono', text: r.path }),
+        el('td', { cls: 'when', text: r.seen }),
+      ]);
+    }));
+    box.appendChild(el('div', { cls: 'scroll' }, [el('table', {}, [
+      el('thead', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'File' }), el('th', { text: 'Last read' })])]),
+      body,
+    ])]));
+    return box;
+  }
+
+  function legend() {
+    var l = el('div', { cls: 'legend' });
+    STATUSES.forEach(function (s) { l.appendChild(el('span', { title: MEANS[s] }, [el('span', { cls: 'sw ' + s }), WORDS[s]])); });
+    l.appendChild(el('span', { title: 'The approach at the arrow borrowed an idea from the one where the line starts.' }, [el('span', { cls: 'dash' }), 'Borrowed an idea']));
+    return l;
+  }
+
+  function render() {
+    var scrollTree = document.querySelector('.tree-wrap');
+    var keep = scrollTree ? [scrollTree.scrollLeft, scrollTree.scrollTop] : null;
+    var lists = Array.prototype.map.call(document.querySelectorAll('.scroll'), function (s) { return s.scrollTop; });
+    // Keep typing undisturbed when the page redraws.
+    var active = document.activeElement;
+    var focusKey = active && active.getAttribute ? active.getAttribute('data-key') : null;
+    var sel = focusKey ? [active.selectionStart, active.selectionEnd] : null;
+    var st = stateAt(step);
+    var app = document.getElementById('app');
+    var treePanel = el('section', { cls: 'panel', id: 'tree' }, [
+      el('div', { cls: 'panel-head' }, [el('h2', { text: 'Approaches the agent considered' }), legend()]),
+      hintBar('Each card is one approach. Lines go down to the approaches built on it. Hover a colour to see what it means, and click a card for details and notes.'),
+      pastBanner(),
+      drawTree(st),
+    ].concat(drawReplay()));
+    var page = el('div', { cls: 'page' }, [
+      topbar(),
+      el('main', { cls: 'wrap' }, [
+        pageHead(),
+        helpCard(),
+        overview(st),
+        el('div', { cls: 'layout' }, [treePanel, drawPanel(st)]),
+        el('div', { cls: 'lower' }, [drawNotes(), drawTimeline()]),
+        el('div', { cls: 'lower one' }, [drawFiles()]),
+        el('footer', { text: MODE === 'live'
+          ? 'This page only answers this computer. Your notes are saved with the plan tree on this computer.'
+          : 'A saved copy of the plan viewer from stale-context. It does not update, and notes cannot be changed here.' }),
+      ]),
+    ]);
+    app.replaceChildren(page);
+    var t = document.querySelector('.tree-wrap');
+    if (t && keep) { t.scrollLeft = keep[0]; t.scrollTop = keep[1]; }
+    Array.prototype.forEach.call(document.querySelectorAll('.scroll'), function (s, i) { if (lists[i] != null) s.scrollTop = lists[i]; });
+    if (focusKey && /^[a-z0-9:]+$/.test(focusKey)) {
+      var back = document.querySelector('[data-key="' + focusKey + '"]');
+      if (back) { back.focus(); try { back.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text box */ } }
+    }
+  }
+
+  function setData(d) {
+    data = d;
+    if (!data.notes) data.notes = [];
+    lastJson = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+    if (atEnd && !playing) step = data.events.length;
+    else step = Math.min(step, data.events.length);
+    if (editing != null && !data.notes.some(function (x) { return x.id === editing; })) editing = null;
+  }
+
+  function poll() {
+    fetch('/data.json', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('bad');
+      return r.json();
+    }).then(function (d) {
+      if (!d.notes) d.notes = [];
+      var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+      if (!live) { live = true; render(); }
+      if (key === lastJson) return;
+      setData(d);
+      render();
+    }).catch(function () {
+      if (live) { live = false; render(); }
+    });
+  }
+
+  render();
+  if (MODE === 'live') {
+    lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes]);
+    setInterval(poll, 2000);
+  }
+})();

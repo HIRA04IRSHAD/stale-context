@@ -1,0 +1,37 @@
+{
+  "name": "stale-context",
+  "version": "0.1.0",
+  "description": "Keeps a coding agent from reasoning over outdated copies of files: tracks what it read, spots changes, and sends a short diff instead of a full re-read.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "stale-context": "bin/stale-context.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "sample": "node scripts/sample-story.js",
+    "demo": "node scripts/demo.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HIRA04IRSHAD/stale-context.git"
+  },
+  "keywords": [
+    "claude-code",
+    "coding-agent",
+    "context",
+    "hooks",
+    "mcp"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "scripts",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ]
+}

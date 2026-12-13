@@ -1,0 +1,291 @@
+// The plan viewer: a page that draws the plan tree, lets you click a plan
+// for its details, replays how the tree grew, and lists the files the agent
+// read. `serveView` runs it live on 127.0.0.1; `storyHtml` makes one
+// self-contained file with the data built in.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
+import { loadPlans, planRoot, STATUSES, withPlans, addNote, editNote, deleteNote } from './plans.js';
+import { loadConfig } from './config.js';
+import { latestSession, loadState } from './store.js';
+import { statusReport } from './tracker.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ASSETS = path.join(here, 'viewer');
+
+/** Plans folder: Claude Code sets CLAUDE_PROJECT_DIR for hooks and tools. */
+function projectOf(cwd) {
+  return process.env.CLAUDE_PROJECT_DIR || cwd || process.cwd();
+}
+
+function str(v, max = 4000) {
+  if (v == null) return '';
+  const s = String(v);
+  return s.length > max ? s.slice(0, max) + ' ...' : s;
+}
+
+function cleanCheckpoint(cp) {
+  if (!cp) return null;
+  if (cp.error) return { error: str(cp.error, 200) };
+  return { commit: str(cp.commit, 12).slice(0, 8), branch: cp.branch ? str(cp.branch, 120) : null, at: Number(cp.at) || null };
+}
+
+/**
+ * Every change to the tree in order, for the replay slider. Built from each
+ * plan's history; `seq` (newer trees) gives the exact order across plans.
+ */
+export function replayEvents(data) {
+  const out = [];
+  for (const n of data.nodes) {
+    (n.history || []).forEach((h, i) => {
+      out.push({ id: n.id, event: str(h.event, 40), note: str(h.note, 600), at: Number(h.at) || 0, seq: h.seq ?? null, i });
+    });
+  }
+  // The user's own notes take their place in the story too.
+  (Array.isArray(data.userNotes) ? data.userNotes : []).forEach((u, i) => {
+    out.push({ id: Number.isInteger(u.plan) ? u.plan : null, event: 'user-note', note: str(u.text, 600), at: Number(u.at) || 0, seq: u.seq ?? null, i, noteId: u.id });
+  });
+  const rank = (e) => (e.event === 'proposed' ? 0 : e.event === 'chosen' ? 2 : 1);
+  out.sort((a, b) => {
+    if (a.seq != null && b.seq != null) return a.seq - b.seq;
+    if (a.at !== b.at) return a.at - b.at;
+    if (a.id === b.id) return a.i - b.i;
+    return rank(a) - rank(b);
+  });
+  return out.map(({ i, seq, ...e }) => e);
+}
+
+/** Files read in the latest session of this project, current or not. */
+export function fileRows(cwd) {
+  const st = latestSession(cwd);
+  if (!st) return { session: null, rows: [] };
+  const state = loadState(st.sessionId, st.cwd || cwd);
+  const cfg = loadConfig(state.cwd || cwd);
+  const rows = statusReport(state, cfg).map((r) => ({
+    path: str(r.path, 400), status: r.status, seen: str(r.seen, 200), size: r.size,
+  }));
+  return { session: { updatedAt: state.updatedAt }, rows };
+}
+
+/** Everything the page needs, with only plain values (no paths outside the project). */
+export function viewData(cwd, { files } = {}) {
+  const dir = projectOf(cwd);
+  const data = loadPlans(dir);
+  const root = planRoot(dir);
+  const nodes = data.nodes.map((n) => ({
+    id: n.id,
+    parent: n.parent ?? null,
+    name: str(n.name, 200),
+    summary: str(n.summary, 600),
+    details: str(n.details),
+    status: STATUSES.includes(n.status) ? n.status : 'proposed',
+    reason: n.reason ? str(n.reason, 600) : null,
+    borrowedFrom: (n.borrowedFrom || []).filter((b) => Number.isInteger(b)),
+    files: (n.files || []).map((f) => str(f, 400)).slice(0, 50),
+    checkpoints: { start: cleanCheckpoint(n.checkpoints && n.checkpoints.start), end: cleanCheckpoint(n.checkpoints && n.checkpoints.end) },
+    history: (n.history || []).map((h) => ({ at: Number(h.at) || 0, event: str(h.event, 40), note: str(h.note, 600) })),
+    createdAt: Number(n.createdAt) || null,
+  }));
+  return {
+    project: path.basename(root),
+    generatedAt: Date.now(),
+    current: data.current ?? null,
+    nodes,
+    events: replayEvents(data),
+    notes: (Array.isArray(data.userNotes) ? data.userNotes : []).map((u) => ({
+      id: u.id, plan: Number.isInteger(u.plan) ? u.plan : null, text: str(u.text, 2000),
+      at: Number(u.at) || null, editedAt: Number(u.editedAt) || null,
+    })),
+    files: files || fileRows(dir),
+  };
+}
+
+/** JSON that is safe inside a <script> element: no "<" can close it. */
+export function scriptJson(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "connect-src 'self'",
+  'img-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+/**
+ * The page. mode "live" polls the server for new data; mode "story" has the
+ * data built in and needs nothing else.
+ */
+export function pageHtml(data, mode = 'live', { token = null } = {}) {
+  const css = fs.readFileSync(path.join(ASSETS, 'style.css'), 'utf8');
+  const js = fs.readFileSync(path.join(ASSETS, 'client.js'), 'utf8');
+  const title = `${data.project} plan tree`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<title>${escapeHtml(title)}</title>
+<style>
+${css}
+</style>
+</head>
+<body class="mode-${mode}">
+<div id="app"></div>
+<script id="view-data" type="application/json">${scriptJson(data)}</script>
+<script>
+window.VIEW_MODE = ${JSON.stringify(mode)};
+window.VIEW_TOKEN = ${mode === 'live' && token ? JSON.stringify(String(token)) : 'null'};
+${js}
+</script>
+</body>
+</html>
+`;
+}
+
+/** The project story: one self-contained file. */
+export function storyHtml(cwd, opts = {}) {
+  return pageHtml(viewData(cwd, opts), 'story');
+}
+
+export function writeStory(cwd, file) {
+  const out = path.resolve(cwd || process.cwd(), file || 'plan-story.html');
+  fs.writeFileSync(out, storyHtml(cwd));
+  return out;
+}
+
+/**
+ * Serve the live viewer on 127.0.0.1 only. Requests whose Host header is not
+ * this machine are refused, so a web page cannot reach it by DNS tricks.
+ * Resolves to { server, url, port }.
+ */
+export function serveView(cwd, { port = 0, host = '127.0.0.1' } = {}) {
+  if (!['127.0.0.1', 'localhost', '::1'].includes(host)) throw new Error('The viewer only listens on this computer (127.0.0.1).');
+  // A fresh secret per run. Only the page this server sends knows it, so a
+  // web page from anywhere else cannot add, change or delete notes.
+  const token = crypto.randomBytes(24).toString('hex');
+  const server = http.createServer((req, res) => {
+    const addr = server.address();
+    const okHosts = new Set([`127.0.0.1:${addr.port}`, `localhost:${addr.port}`, `[::1]:${addr.port}`]);
+    if (!okHosts.has(String(req.headers.host || '').toLowerCase())) {
+      res.writeHead(403, { 'content-type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/api/notes') {
+      handleNotes(cwd, req, res, token, okHosts);
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET' });
+      res.end();
+      return;
+    }
+    const base = {
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'x-frame-options': 'DENY',
+    };
+    const url = new URL(req.url, 'http://127.0.0.1');
+    try {
+      if (url.pathname === '/') {
+        res.writeHead(200, { ...base, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
+        res.end(pageHtml(viewData(cwd), 'live', { token }));
+      } else if (url.pathname === '/data.json') {
+        res.writeHead(200, { ...base, 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(viewData(cwd)));
+      } else if (url.pathname === '/export') {
+        const d = viewData(cwd);
+        const name = `${d.project.replace(/[^A-Za-z0-9._-]/g, '_') || 'project'}-plan-story.html`;
+        res.writeHead(200, {
+          ...base,
+          'content-type': 'text/html; charset=utf-8',
+          'content-disposition': `attachment; filename="${name}"`,
+        });
+        res.end(pageHtml(d, 'story'));
+      } else {
+        res.writeHead(404, { ...base, 'content-type': 'text/plain' });
+        res.end('Not found');
+      }
+    } catch (err) {
+      res.writeHead(500, { ...base, 'content-type': 'text/plain' });
+      res.end('The viewer could not read the plan data.');
+    }
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      const p = server.address().port;
+      resolve({ server, port: p, url: `http://127.0.0.1:${p}/` });
+    });
+  });
+}
+
+const NOTE_BODY_MAX = 16 * 1024;
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(JSON.stringify(obj));
+}
+
+/**
+ * POST /api/notes with JSON { action: "add" | "edit" | "delete", plan, id, text }.
+ * Needs the page's secret in the x-stale-context-token header (a custom
+ * header, so other sites' pages cannot send it), JSON content, and, when the
+ * browser names one, an Origin on this computer.
+ */
+function handleNotes(cwd, req, res, token, okHosts) {
+  const origin = req.headers.origin;
+  if (origin && !okHosts.has(String(origin).toLowerCase().replace(/^http:\/\//, ''))) return sendJson(res, 403, { error: 'Not allowed from another site.' });
+  const given = String(req.headers['x-stale-context-token'] || '');
+  if (given.length !== token.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token))) {
+    return sendJson(res, 403, { error: 'Missing or wrong viewer key. Reload the page.' });
+  }
+  if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return sendJson(res, 415, { error: 'Send JSON.' });
+  let body = '';
+  let tooBig = false;
+  req.setEncoding('utf8');
+  req.on('data', (c) => {
+    if (tooBig) return;
+    body += c;
+    if (body.length > NOTE_BODY_MAX) { tooBig = true; body = ''; }
+  });
+  req.on('end', () => {
+    if (tooBig) return sendJson(res, 413, { error: 'That note is too long.' });
+    let msg;
+    try { msg = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'That was not valid JSON.' }); }
+    if (!msg || typeof msg !== 'object') return sendJson(res, 400, { error: 'Nothing to do.' });
+    const dir = projectOf(cwd);
+    try {
+      const note = withPlans(dir, (data) => {
+        if (msg.action === 'add') {
+          const plan = msg.plan == null || msg.plan === '' ? null : Number(msg.plan);
+          if (plan != null && !Number.isInteger(plan)) throw new Error('That plan id is not a number.');
+          return addNote(data, { plan, text: msg.text });
+        }
+        if (msg.action === 'edit') return editNote(data, msg.id, msg.text);
+        if (msg.action === 'delete') return deleteNote(data, msg.id);
+        throw new Error('Unknown action.');
+      });
+      sendJson(res, 200, { ok: true, note: { id: note.id }, data: viewData(cwd) });
+    } catch (err) {
+      sendJson(res, 400, { error: str(err.message, 300) });
+    }
+  });
+}

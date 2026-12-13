@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stale-context: a visual notebook</title>
+<meta name="claude:search" content="A hand-drawn, colourful notebook-style explainer page for stale-context, a tool for Claude Code that tells the agent when files it read have changed and keeps a tree of plans so it can go back to an earlier one, with a plan viewer, your own notes and a /stale-context slash command. It uses bubble-letter headings, highlighter labels, comic panels, flow diagrams and sticky notes. Similar to illustrated study notes or a sketchnote.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Gochi+Hand&family=Lilita+One&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1d2433;
+    --blue-ink: #2b4c9b;
+    --green: #6fdc5a;
+    --green-dark: #1f4d16;
+    --lime: #c6f24e;
+    --yellow: #ffe94a;
+    --red: #e23b2e;
+    --pink: #ff5fb8;
+    --purple: #8d5cf6;
+    --line: #c9dcf2;
+    --margin: #f3a6a6;
+    --paper: #fffdf7;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: radial-gradient(circle at 30% 20%, #3a3f4b, #1b1e25 70%);
+    font-family: 'Gochi Hand', 'Comic Sans MS', cursive;
+    color: var(--ink);
+    padding: 40px 16px 60px;
+  }
+  .tablet {
+    max-width: 1180px;
+    margin: 0 auto;
+    background: #111;
+    border-radius: 42px;
+    padding: 22px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 2px #333;
+  }
+  .toolbar {
+    display: flex; align-items: center; gap: 18px;
+    background: #2a2d34; color: #e8e8e8;
+    border-radius: 20px 20px 0 0;
+    padding: 10px 22px;
+    font-family: 'Permanent Marker', cursive; font-size: 15px; letter-spacing: .5px;
+  }
+  .toolbar .dots { display: flex; gap: 14px; margin-left: 18px; opacity: .8; }
+  .toolbar .dots span { width: 16px; height: 16px; border: 2px solid #cfd3da; border-radius: 4px; display: inline-block; }
+  .toolbar .dots span:nth-child(2) { border-radius: 50%; }
+  .toolbar .dots span:nth-child(4) { background: #cfd3da; border-radius: 50%; width: 12px; height: 12px; margin-top: 2px; }
+  .page {
+    position: relative;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(90deg, transparent 70px, var(--margin) 70px, var(--margin) 72px, transparent 72px),
+      repeating-linear-gradient(180deg, transparent 0 33px, var(--line) 33px 34px);
+    border-radius: 0 0 20px 20px;
+    padding: 40px 48px 60px 100px;
+    overflow: hidden;
+  }
+
+  /* ---------- type ---------- */
+  .bubble {
+    font-family: 'Lilita One', 'Arial Black', sans-serif;
+    color: var(--green);
+    -webkit-text-stroke: 3px var(--green-dark);
+    paint-order: stroke fill;
+    text-shadow: 5px 6px 0 var(--green-dark);
+    letter-spacing: 2px;
+    line-height: .95;
+  }
+  h1.bubble { font-size: clamp(54px, 9vw, 112px); margin: 0; transform: rotate(-2deg); display: inline-block; }
+  .subtitle { font-family: 'Caveat', cursive; font-size: 30px; color: var(--blue-ink); margin: 14px 0 0 6px; }
+  .underline-blue { height: 6px; width: 280px; background: var(--blue-ink); border-radius: 6px; margin: 10px 0 0 30px; transform: rotate(-1deg); opacity: .85; }
+  .underline-blue.two { width: 200px; margin-left: 380px; margin-top: -6px; }
+
+  .part {
+    display: inline-block;
+    font-family: 'Lilita One', sans-serif; font-size: 34px;
+    color: var(--red);
+    background: var(--yellow);
+    padding: 2px 16px 0;
+    transform: rotate(-2deg);
+    box-shadow: 3px 3px 0 rgba(0,0,0,.08);
+  }
+  .part-title {
+    font-family: 'Permanent Marker', cursive; color: var(--red);
+    font-size: 26px; margin: 8px 0 18px 4px;
+    text-decoration: underline wavy var(--red); text-underline-offset: 6px;
+  }
+  section { margin-top: 64px; position: relative; }
+  .hand { font-family: 'Caveat', cursive; font-size: 25px; line-height: 34px; }
+  .hl { background: linear-gradient(transparent 18%, var(--yellow) 18%, var(--yellow) 86%, transparent 86%); padding: 0 6px; }
+  .hl-pink { background: linear-gradient(transparent 18%, #ffc2e5 18%, #ffc2e5 86%, transparent 86%); padding: 0 6px; }
+  .hl-green { background: linear-gradient(transparent 18%, #d4f7a0 18%, #d4f7a0 86%, transparent 86%); padding: 0 6px; }
+  .tag {
+    display: inline-block;
+    font-family: 'Permanent Marker', cursive; font-size: 19px;
+    background: var(--lime); color: var(--green-dark);
+    border: 2.5px solid var(--green-dark); border-radius: 8px;
+    padding: 1px 10px; transform: rotate(-2deg);
+    box-shadow: 3px 3px 0 var(--green-dark);
+  }
+  .chip {
+    display: inline-block;
+    font-family: 'Gochi Hand', cursive; font-size: 17px;
+    background: var(--yellow); padding: 0 8px; border-radius: 3px;
+    transform: rotate(1deg);
+  }
+  .num {
+    font-family: 'Lilita One', sans-serif; font-size: 64px;
+    color: var(--green); -webkit-text-stroke: 2.5px var(--green-dark); paint-order: stroke fill;
+    text-shadow: 3px 4px 0 var(--green-dark);
+    line-height: 1;
+  }
+  code, .mono { font-family: 'Courier New', monospace; font-size: 15px; }
+
+  /* ---------- layout bits ---------- */
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .col { flex: 1 1 300px; min-width: 260px; }
+  .doodle { position: absolute; pointer-events: none; }
+  svg text { font-family: 'Caveat', cursive; }
+  .panel {
+    border: 3px solid var(--ink); border-radius: 14px 18px 12px 20px;
+    background: #fff; padding: 6px; box-shadow: 4px 5px 0 rgba(29,36,51,.15);
+  }
+  .panel .cap { font-family: 'Caveat', cursive; font-size: 23px; text-align: center; margin: 4px 0 2px; }
+
+  .sticky {
+    background: #fff7a8; padding: 16px 18px 14px; border-radius: 2px 2px 10px 2px;
+    box-shadow: 4px 6px 12px rgba(0,0,0,.18); transform: rotate(-1.5deg); position: relative;
+  }
+  .sticky::before {
+    content: ''; position: absolute; top: -12px; left: 50%; width: 90px; height: 24px; margin-left: -45px;
+    background: rgba(200, 230, 255, .75); transform: rotate(2deg);
+  }
+  .sticky.pink { background: #ffd3ec; transform: rotate(1.5deg); }
+  .sticky.green { background: #d9f8b6; transform: rotate(-1deg); }
+  .sticky.blue { background: #cfe8ff; transform: rotate(2deg); }
+  .sticky pre { margin: 6px 0 0; white-space: pre-wrap; font-family: 'Courier New', monospace; font-size: 14px; line-height: 1.45; }
+  .add { color: #198a2a; font-weight: bold; }
+  .del { color: var(--red); font-weight: bold; }
+  .hunk { color: var(--purple); }
+
+  .extras { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px 30px; margin-top: 10px; }
+  .extra { position: relative; padding: 6px 4px 4px; }
+  .extra .head { display: flex; align-items: center; gap: 12px; }
+  .extra p { font-family: 'Caveat', cursive; font-size: 23px; line-height: 28px; margin: 8px 0 6px; }
+  .extra svg { float: right; margin: 0 0 0 8px; }
+
+  .badges { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+  .badge {
+    font-family: 'Permanent Marker', cursive; font-size: 17px;
+    border: 2.5px dashed var(--blue-ink); color: var(--blue-ink);
+    border-radius: 30px; padding: 4px 14px; background: #fff;
+  }
+  .swoosh {
+    font-family: 'Lilita One', sans-serif; font-size: 84px;
+    color: #ffd0ee; -webkit-text-stroke: 3px var(--pink); paint-order: stroke fill;
+    text-shadow: 4px 5px 0 #b02a78;
+    transform: rotate(-14deg); display: inline-block;
+  }
+  .steps3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 30px; margin-top: 26px; }
+  .steps3 .sticky .num { font-size: 46px; float: left; margin: -4px 10px 0 0; }
+  .install pre {
+    background: #1d2433; color: #e7f6d0; border-radius: 8px; padding: 10px 12px;
+    font-size: 13.5px; overflow-x: auto; transform: rotate(0deg);
+  }
+  .legend { font-family: 'Caveat', cursive; font-size: 22px; display: flex; gap: 22px; flex-wrap: wrap; margin-top: 6px; }
+  .legend span b { font-family: 'Lilita One', sans-serif; font-size: 18px; }
+  footer { margin-top: 70px; text-align: center; font-family: 'Caveat', cursive; font-size: 24px; color: var(--blue-ink); }
+
+  @media (max-width: 720px) {
+    .page { padding: 28px 18px 40px 40px; background-image:
+      linear-gradient(90deg, transparent 26px, var(--margin) 26px, var(--margin) 28px, transparent 28px),
+      repeating-linear-gradient(180deg, transparent 0 33px, var(--line) 33px 34px); }
+    .underline-blue.two { margin-left: 120px; }
+    .swoosh { font-size: 56px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- slight wobble so lines look hand drawn -->
+    <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L10 6 L1 11" fill="none" stroke="#1d2433" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-pink" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L10 6 L1 11" fill="none" stroke="#ff5fb8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L10 6 L1 11" fill="none" stroke="#1f4d16" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <!-- little robot = the AI agent -->
+    <g id="robot">
+      <rect x="-26" y="-22" width="52" height="42" rx="12" fill="#cfe8ff" stroke="#1d2433" stroke-width="3"/>
+      <line x1="0" y1="-22" x2="0" y2="-34" stroke="#1d2433" stroke-width="3"/>
+      <circle cx="0" cy="-37" r="5" fill="#ff5fb8" stroke="#1d2433" stroke-width="2.5"/>
+      <circle cx="-10" cy="-4" r="5" fill="#1d2433"/>
+      <circle cx="10" cy="-4" r="5" fill="#1d2433"/>
+      <path d="M-10 9 Q0 15 10 9" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"/>
+      <rect x="-18" y="20" width="36" height="22" rx="6" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/>
+    </g>
+    <!-- a page of code -->
+    <g id="doc">
+      <path d="M-22 -30 H12 L24 -18 V30 H-22 Z" fill="#fff" stroke="#1d2433" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M12 -30 V-18 H24" fill="none" stroke="#1d2433" stroke-width="3" stroke-linejoin="round"/>
+      <line x1="-14" y1="-10" x2="10" y2="-10" stroke="#8aa0c7" stroke-width="3" stroke-linecap="round"/>
+      <line x1="-14" y1="0" x2="16" y2="0" stroke="#8aa0c7" stroke-width="3" stroke-linecap="round"/>
+      <line x1="-14" y1="10" x2="6" y2="10" stroke="#8aa0c7" stroke-width="3" stroke-linecap="round"/>
+      <line x1="-14" y1="20" x2="14" y2="20" stroke="#8aa0c7" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="star">
+      <path d="M0 -10 L3 -3 L10 -3 L4 2 L6 10 L0 5 L-6 10 L-4 2 L-10 -3 L-3 -3 Z" fill="#ffe94a" stroke="#1d2433" stroke-width="2" stroke-linejoin="round"/>
+    </g>
+    <g id="camera">
+      <rect x="-13" y="-8" width="26" height="18" rx="4" fill="#fff" stroke="#1d2433" stroke-width="2.4"/>
+      <rect x="-6" y="-12" width="10" height="5" rx="1.5" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+      <circle cx="0" cy="1" r="5.5" fill="#cfe8ff" stroke="#1d2433" stroke-width="2.4"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="tablet">
+  <div class="toolbar">
+    <span>&larr; NOTE</span>
+    <div class="dots"><span></span><span></span><span></span><span></span></div>
+    <span style="margin-left:auto; opacity:.75">stale-context / docs / explainer</span>
+  </div>
+
+  <div class="page">
+
+    <!-- ================= TITLE ================= -->
+    <header style="position:relative">
+      <h1 class="bubble">STALE CONTEXT</h1>
+      <div class="underline-blue"></div>
+      <div class="underline-blue two"></div>
+      <p class="subtitle">Keeping an AI coding agent's memory of your files <span class="hl">fresh</span>, and its plans <span class="hl-pink">untangled</span>.</p>
+
+      <!-- doodles: brain + lightbulb + sparkles -->
+      <svg class="doodle" style="right:6px; top:-14px" width="250" height="170" viewBox="0 0 250 170" aria-hidden="true">
+        <g filter="url(#rough)">
+          <path d="M150 40 C150 18 186 10 196 28 C214 16 240 34 230 56 C248 66 242 96 220 98 C218 120 186 126 176 110 C160 126 128 116 132 96 C112 92 112 62 132 58 C126 46 138 36 150 40 Z" fill="#ffd0ee" stroke="#1d2433" stroke-width="3"/>
+          <path d="M150 58 C160 66 170 58 178 66 M190 46 C196 58 210 56 214 70 M160 88 C170 80 186 92 196 84" fill="none" stroke="#b02a78" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M60 30 C40 30 30 52 44 68 C50 76 50 82 50 90 H76 C76 82 76 76 82 68 C96 52 84 30 64 30 Z" fill="#fff6a3" stroke="#1d2433" stroke-width="3"/>
+          <path d="M52 98 H74 M54 106 H72" stroke="#1d2433" stroke-width="3" stroke-linecap="round"/>
+          <path d="M63 20 V6 M34 34 L24 24 M92 34 L102 24 M28 60 H14 M98 60 H112" stroke="#f2a900" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <use href="#star" x="122" y="148"/>
+        <use href="#star" x="24" y="140" transform="rotate(10 24 140)"/>
+      </svg>
+    </header>
+
+    <!-- ================= PART 1: PROBLEM ================= -->
+    <section id="problem">
+      <div class="part">PART 1.</div>
+      <div class="part-title">THE PROBLEM: THE AGENT KEEPS AN OLD COPY</div>
+
+      <div class="row">
+        <div class="col panel">
+          <svg viewBox="0 0 300 210" width="100%" aria-label="Agent reads app.js version 1">
+            <g filter="url(#rough)">
+              <use href="#robot" x="80" y="130"/>
+              <use href="#doc" x="215" y="120"/>
+              <path d="M130 120 C155 104 170 104 186 112" fill="none" stroke="#1d2433" stroke-width="3" marker-end="url(#arrow)" stroke-dasharray="7 6"/>
+              <ellipse cx="96" cy="46" rx="54" ry="30" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+              <circle cx="78" cy="86" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.5"/>
+              <circle cx="80" cy="100" r="3.5" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+            </g>
+            <text x="64" y="54" font-size="26" fill="#2b4c9b" font-weight="700">app.js v1</text>
+            <text x="190" y="176" font-size="22" fill="#1d2433">app.js v1</text>
+          </svg>
+          <div class="cap"><b>1.</b> The agent <span class="hl">reads</span> app.js</div>
+        </div>
+
+        <div class="col panel">
+          <svg viewBox="0 0 300 210" width="100%" aria-label="The file changes">
+            <g filter="url(#rough)">
+              <use href="#doc" x="150" y="112"/>
+              <path d="M70 70 C96 82 108 96 118 106" fill="none" stroke="#e23b2e" stroke-width="3" marker-end="url(#arrow)"/>
+              <path d="M232 70 C206 82 196 96 184 106" fill="none" stroke="#e23b2e" stroke-width="3" marker-end="url(#arrow)"/>
+              <path d="M150 190 C150 172 150 162 150 152" fill="none" stroke="#e23b2e" stroke-width="3" marker-end="url(#arrow)"/>
+              <circle cx="168" cy="96" r="14" fill="#ffe94a" stroke="#1d2433" stroke-width="2.5"/>
+            </g>
+            <text x="161" y="103" font-size="20" font-weight="700">2</text>
+            <text x="18" y="58" font-size="22" fill="#e23b2e">formatter</text>
+            <text x="184" y="58" font-size="22" fill="#e23b2e">git checkout</text>
+            <text x="150" y="206" font-size="22" fill="#e23b2e" text-anchor="middle">you, in your editor</text>
+          </svg>
+          <div class="cap"><b>2.</b> The file <span class="hl-pink">changes</span> under it</div>
+        </div>
+
+        <div class="col panel">
+          <svg viewBox="0 0 300 210" width="100%" aria-label="Agent edits from the old copy">
+            <g filter="url(#rough)">
+              <use href="#robot" x="70" y="138"/>
+              <ellipse cx="88" cy="50" rx="56" ry="30" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+              <circle cx="72" cy="90" r="6" fill="#fff" stroke="#1d2433" stroke-width="2.5"/>
+              <use href="#doc" x="218" y="126"/>
+              <path d="M218 64 L230 86 L252 80 L240 100 L262 112 L238 116 L244 140 L224 124 L208 144 L206 120 L184 120 L200 104 L186 86 L208 92 Z" fill="#ffb3a8" stroke="#e23b2e" stroke-width="3" stroke-linejoin="round" opacity=".92"/>
+            </g>
+            <text x="54" y="58" font-size="26" fill="#2b4c9b" font-weight="700">still v1!</text>
+            <text x="198" y="112" font-size="26" fill="#e23b2e" font-weight="700">oops</text>
+          </svg>
+          <div class="cap"><b>3.</b> It edits from the <span class="hl">old copy</span></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:22px">
+        <p class="hand col">The agent's memory for a session (its <span class="hl">context window</span>) is small. A file it read ten minutes ago may have changed since. It then makes edits that no longer fit, or plays safe and <span class="hl-pink">re-reads whole files</span>, which burns tokens.</p>
+        <div class="col">
+          <span class="tag">the fix</span>
+          <p class="hand" style="margin-top:6px">Remember what the agent saw. When a file changes, send <span class="hl-green">only what changed</span>. Its copy then counts as current again.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 2: HOW IT WORKS ================= -->
+    <section id="how">
+      <div class="part">PART 2.</div>
+      <div class="part-title">HOW IT WORKS</div>
+
+      <svg viewBox="0 0 980 330" width="100%" aria-label="Flow: snapshot, watch, diff, note, back to current">
+        <g filter="url(#rough)">
+          <!-- nodes -->
+          <circle cx="110" cy="130" r="74" fill="#d9f8b6" stroke="#1d2433" stroke-width="3.5"/>
+          <circle cx="360" cy="130" r="74" fill="#fff7a8" stroke="#1d2433" stroke-width="3.5"/>
+          <circle cx="610" cy="130" r="74" fill="#ffd3ec" stroke="#1d2433" stroke-width="3.5"/>
+          <circle cx="860" cy="130" r="74" fill="#cfe8ff" stroke="#1d2433" stroke-width="3.5"/>
+          <!-- arrows -->
+          <path d="M190 120 C230 96 262 96 280 118" fill="none" stroke="#1d2433" stroke-width="3.5" marker-end="url(#arrow)"/>
+          <path d="M440 120 C480 96 512 96 530 118" fill="none" stroke="#1d2433" stroke-width="3.5" marker-end="url(#arrow)"/>
+          <path d="M690 120 C730 96 762 96 780 118" fill="none" stroke="#1d2433" stroke-width="3.5" marker-end="url(#arrow)"/>
+          <path d="M860 212 C860 300 360 316 160 232" fill="none" stroke="#1f4d16" stroke-width="3.5" stroke-dasharray="10 8" marker-end="url(#arrow-green)"/>
+          <!-- icons -->
+          <use href="#camera" x="110" y="98" transform="scale(1)"/>
+          <g transform="translate(360 96)">
+            <path d="M-26 0 C-14 -16 14 -16 26 0 C14 16 -14 16 -26 0 Z" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+            <circle r="7" fill="#1d2433"/>
+          </g>
+          <g transform="translate(610 96)" font-family="Lilita One">
+            <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+          </g>
+          <g transform="translate(860 96)">
+            <rect x="-22" y="-20" width="44" height="40" fill="#fff7a8" stroke="#1d2433" stroke-width="3" transform="rotate(-6)"/>
+            <path d="M-12 -6 H12 M-12 4 H8" stroke="#1d2433" stroke-width="2.5" stroke-linecap="round" transform="rotate(-6)"/>
+          </g>
+        </g>
+        <text x="595" y="104" font-family="Lilita One" font-size="22" fill="#198a2a">+</text>
+        <text x="613" y="104" font-family="Lilita One" font-size="24" fill="#e23b2e">-</text>
+
+        <g font-family="Lilita One" font-size="40" fill="#6fdc5a" stroke="#1f4d16" stroke-width="2" paint-order="stroke">
+          <text x="30" y="58">1</text><text x="280" y="58">2</text><text x="530" y="58">3</text><text x="780" y="58">4</text>
+        </g>
+        <g font-family="Permanent Marker" font-size="21" text-anchor="middle" fill="#1d2433">
+          <text x="110" y="145">SNAPSHOT</text>
+          <text x="360" y="145">WATCH</text>
+          <text x="610" y="145">DIFF</text>
+          <text x="860" y="145">NOTE</text>
+        </g>
+        <g font-size="19" text-anchor="middle" fill="#2b4c9b">
+          <text x="110" y="168">path, hash,</text><text x="110" y="187">lines read</text>
+          <text x="360" y="168">after every tool</text><text x="360" y="187">and every prompt</text>
+          <text x="610" y="168">line by line</text><text x="610" y="187">(Myers diff)</text>
+          <text x="860" y="168">tiny diff into</text><text x="860" y="187">the agent's context</text>
+        </g>
+        <text x="510" y="318" font-size="24" fill="#1f4d16" text-anchor="middle" font-weight="700">the agent's copy counts as current again</text>
+      </svg>
+
+      <div class="row" style="margin-top:10px">
+        <div class="col">
+          <p class="hand"><span class="tag">fast</span>&nbsp; Unchanged files are skipped by <span class="hl">size and time</span> first. A file is only hashed and diffed when it really changed. About <b>0.08 s</b> a check with 60 files watched.</p>
+          <p class="hand"><span class="tag">hooks</span>&nbsp; It plugs into Claude Code at four moments:</p>
+          <div class="badges">
+            <span class="badge">SessionStart</span><span class="badge">UserPromptSubmit</span>
+            <span class="badge">PreToolUse</span><span class="badge">PostToolUse</span>
+          </div>
+        </div>
+        <div class="col">
+          <div class="sticky">
+            <span class="hand" style="font-size:22px">what the agent gets:</span>
+<pre>- app.js changed (+1 -1 lines)
+<span class="hunk">@@ -13,5 +13,5 @@</span>
+   function sub(a, b) {
+<span class="del">-    return a - b;</span>
+<span class="add">+    return a - b - offset;</span>
+   }</pre>
+          </div>
+          <p class="hand" style="font-size:21px; margin:16px 0 0 10px">a few lines instead of <span class="hl-pink">the whole file again</span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 3: NINE EXTRAS ================= -->
+    <section id="extras">
+      <div class="part">PART 3.</div>
+      <div class="part-title">NINE EXTRAS</div>
+
+      <div class="extras">
+        <div class="extra">
+          <div class="head"><span class="num">1</span><span class="tag">Edit guard</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><path d="M35 4 L64 14 V38 C64 58 48 70 35 75 C22 70 6 58 6 38 V14 Z" fill="#d9f8b6" stroke="#1d2433" stroke-width="3"/><path d="M22 38 L32 48 L50 28" fill="none" stroke="#1f4d16" stroke-width="4" stroke-linecap="round"/></g></svg>
+          <p>Stops an edit to a file that changed after the agent read it, and shows the diff first. No overwriting someone else's work.</p>
+          <span class="chip">block / warn / off</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">2</span><span class="tag">Formatting only</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><rect x="26" y="4" width="18" height="34" rx="4" fill="#cfe8ff" stroke="#1d2433" stroke-width="3"/><path d="M20 38 H50 L54 52 C54 62 46 72 35 74 C24 72 16 62 16 52 Z" fill="#ffd3ec" stroke="#1d2433" stroke-width="3"/><path d="M24 58 V70 M34 60 V74 M44 58 V70" stroke="#1d2433" stroke-width="2.5"/></g></svg>
+          <p>Only spaces or line breaks moved? One short line, not a giant diff.</p>
+          <span class="chip">1 line</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">3</span><span class="tag">Partial reads</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><rect x="6" y="6" width="40" height="56" rx="3" fill="#fff" stroke="#1d2433" stroke-width="3"/><path d="M12 18 H40 M12 26 H40 M12 34 H34" stroke="#ffe94a" stroke-width="6"/><path d="M12 46 H36 M12 54 H30" stroke="#8aa0c7" stroke-width="3"/><circle cx="46" cy="50" r="12" fill="#cfe8ff" fill-opacity=".6" stroke="#1d2433" stroke-width="3"/><path d="M55 59 L66 72" stroke="#1d2433" stroke-width="5" stroke-linecap="round"/></g></svg>
+          <p>Read lines 1 to 50, change at line 300? The agent just hears that what it saw is still right.</p>
+          <span class="chip">range aware</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">4</span><span class="tag">Moves &amp; branches</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><circle cx="16" cy="14" r="7" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/><circle cx="16" cy="64" r="7" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/><circle cx="52" cy="30" r="7" fill="#ffd3ec" stroke="#1d2433" stroke-width="3"/><path d="M16 21 V57 M16 44 C16 34 52 46 52 37" fill="none" stroke="#1d2433" stroke-width="3"/></g></svg>
+          <p>Deleted, renamed, moved to another folder, or a git branch switch: each gets a clear note, and tracking follows a moved file.</p>
+          <span class="chip">rename / move / delete / branch</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">5</span><span class="tag">Size cap</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><rect x="6" y="26" width="58" height="22" rx="3" fill="#fff7a8" stroke="#1d2433" stroke-width="3" transform="rotate(-12 35 37)"/><path d="M14 38 V30 M24 36 V31 M34 34 V26 M44 32 V27 M54 30 V22" stroke="#1d2433" stroke-width="2.5" transform="rotate(-12 35 37)"/></g></svg>
+          <p>Long changes are cut short, with a pointer to fetch the full diff only if it is needed.</p>
+          <span class="chip">40 lines per file / 6000 chars</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">6</span><span class="tag">Context resets</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><path d="M58 38 A23 23 0 1 1 48 18" fill="none" stroke="#1d2433" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow)"/><circle cx="35" cy="38" r="8" fill="#ffd3ec" stroke="#1d2433" stroke-width="2.5"/></g></svg>
+          <p>After <code>/clear</code> or a summary the agent forgot the files, so tracking starts fresh.</p>
+          <span class="chip">summary aware</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">7</span><span class="tag">Agent tools</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><path d="M50 8 C40 6 32 16 36 26 L10 52 C6 56 6 62 10 66 C14 70 20 70 24 66 L50 40 C60 44 70 36 68 26 L58 34 L48 30 L44 20 Z" fill="#cfe8ff" stroke="#1d2433" stroke-width="3" stroke-linejoin="round"/></g></svg>
+          <p>The agent can ask for itself: which files are stale, the full diff, check now, the stats.</p>
+          <span class="chip">stale_status, stale_diff, stale_check ...</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">8</span><span class="tag">Token stats</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><rect x="8" y="44" width="12" height="26" fill="#d9f8b6" stroke="#1d2433" stroke-width="3"/><rect x="28" y="30" width="12" height="40" fill="#fff7a8" stroke="#1d2433" stroke-width="3"/><rect x="48" y="12" width="12" height="58" fill="#ffd3ec" stroke="#1d2433" stroke-width="3"/><path d="M4 72 H66" stroke="#1d2433" stroke-width="3"/></g></svg>
+          <p>Notes sent, full re-reads avoided, edits stopped, and roughly how many tokens that saved.</p>
+          <span class="chip">tokens saved</span>
+        </div>
+
+        <div class="extra">
+          <div class="head"><span class="num">9</span><span class="tag">Repeat-read block</span></div>
+          <svg width="70" height="78" viewBox="0 0 70 78" aria-hidden="true"><g filter="url(#rough)"><path d="M23 8 H47 L64 25 V49 L47 66 H23 L6 49 V25 Z" fill="#ffb3a8" stroke="#e23b2e" stroke-width="3"/><path d="M20 37 H50" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g></svg>
+          <p>Optional: stops one re-read of lines that did not change. Asking twice still goes through.</p>
+          <span class="chip">off by default</span>
+        </div>
+      </div>
+
+      <p class="hand" style="margin-top:18px"><span class="tag" style="background:#ffd3ec">bonus</span>&nbsp; a tiny file is sent <span class="hl">whole</span> when that is shorter than its diff.</p>
+    </section>
+
+    <!-- ================= PART 4: PLAN TREE ================= -->
+    <section id="plans">
+      <div class="part">PART 4.</div>
+      <div class="part-title">THE PLAN TREE: GOING BACK WITHOUT GETTING CONFUSED</div>
+
+      <div class="row" style="align-items:center">
+        <p class="hand col" style="flex:2 1 420px">You try one approach, it fails, you go back to one you discussed earlier... and the agent <span class="hl-pink">mixes up the details</span> or forgets why the first one was dropped. So every approach goes into a <span class="hl">tree</span>, kept outside the agent's context.</p>
+        <div class="col" style="text-align:center; flex:1 1 260px"><span class="swoosh">backtrack!</span></div>
+      </div>
+
+      <div style="position:relative">
+        <svg viewBox="0 0 980 470" width="100%" aria-label="Plan tree with a backtracking path">
+          <g filter="url(#rough)">
+            <!-- branches -->
+            <path d="M490 92 C420 120 230 120 190 168" fill="none" stroke="#1d2433" stroke-width="3.5"/>
+            <path d="M490 92 V168" fill="none" stroke="#1d2433" stroke-width="3.5"/>
+            <path d="M490 92 C560 120 760 120 800 168" fill="none" stroke="#1d2433" stroke-width="3.5"/>
+            <path d="M190 222 V300" fill="none" stroke="#1d2433" stroke-width="3.5"/>
+            <path d="M490 222 V300" fill="none" stroke="#1d2433" stroke-width="3.5"/>
+            <!-- borrowed-from link -->
+            <path d="M556 330 C640 360 720 300 770 226" fill="none" stroke="#8d5cf6" stroke-width="3" stroke-dasharray="4 7" stroke-linecap="round"/>
+
+            <!-- root -->
+            <rect x="370" y="40" width="240" height="54" rx="16" fill="#fff" stroke="#1d2433" stroke-width="3.5"/>
+            <!-- level 1 -->
+            <rect x="80" y="168" width="220" height="54" rx="14" fill="#ffe1dc" stroke="#e23b2e" stroke-width="3.5"/>
+            <rect x="380" y="168" width="220" height="54" rx="14" fill="#d9f8b6" stroke="#1f4d16" stroke-width="5"/>
+            <rect x="690" y="168" width="220" height="54" rx="14" fill="#fff7a8" stroke="#1d2433" stroke-width="3.5"/>
+            <!-- level 2 -->
+            <rect x="80" y="300" width="220" height="54" rx="14" fill="#eeeeee" stroke="#777" stroke-width="3" stroke-dasharray="8 6"/>
+            <rect x="380" y="300" width="220" height="54" rx="14" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+
+            <!-- backtracking path: from failed #1 up to root and down to #2 -->
+            <path d="M120 160 C120 60 300 30 360 56" fill="none" stroke="#ff5fb8" stroke-width="5" stroke-linecap="round" stroke-dasharray="12 9" marker-end="url(#arrow-pink)"/>
+            <path d="M620 66 C670 84 610 132 572 162" fill="none" stroke="#ff5fb8" stroke-width="5" stroke-linecap="round" stroke-dasharray="12 9" marker-end="url(#arrow-pink)"/>
+          </g>
+
+          <!-- labels -->
+          <g font-family="Permanent Marker" font-size="20" text-anchor="middle" fill="#1d2433">
+            <text x="490" y="74">GOAL: live updates</text>
+            <text x="190" y="202" fill="#e23b2e">✗ #1 Websockets</text>
+            <text x="490" y="202" fill="#1f4d16">● #2 Polling</text>
+            <text x="800" y="202">○ #3 Server events</text>
+            <text x="190" y="334" fill="#777">◌ #4 WS + fallback</text>
+            <text x="490" y="334">○ #5 Poll every 5s</text>
+          </g>
+          <g font-size="21" text-anchor="middle">
+            <text x="190" y="246" fill="#e23b2e">failed: the proxy drops websockets</text>
+            <text x="490" y="246" fill="#1f4d16" font-weight="700">current plan</text>
+            <text x="800" y="246" fill="#1d2433">proposed, not tried yet</text>
+            <text x="190" y="378" fill="#777">dropped: too complex</text>
+            <text x="490" y="378" fill="#1d2433">a variation of #2</text>
+            <text x="700" y="360" fill="#8d5cf6">"borrowed from" link</text>
+            <text x="250" y="40" fill="#ff5fb8" font-size="26" font-weight="700">going back</text>
+          </g>
+
+          <!-- checkpoints -->
+          <use href="#camera" x="290" y="172"/>
+          <use href="#camera" x="590" y="172"/>
+          <text x="306" y="160" font-size="18" fill="#2b4c9b">code saved</text>
+          <text x="606" y="160" font-size="18" fill="#2b4c9b">code saved</text>
+
+          <!-- legend under -->
+          <g font-size="22" fill="#1d2433">
+            <text x="40" y="440">● current</text><text x="170" y="440">○ proposed</text><text x="310" y="440">◐ tried</text>
+            <text x="420" y="440" fill="#e23b2e">✗ failed</text><text x="530" y="440" fill="#777">◌ dropped</text>
+          </g>
+          <use href="#robot" x="900" y="390" transform="scale(1)"/>
+          <text x="880" y="458" font-size="20" fill="#2b4c9b" text-anchor="middle">"oh right, the proxy!"</text>
+        </svg>
+      </div>
+
+      <div class="row" style="margin-top:6px">
+        <div class="col">
+          <span class="tag">why a tree?</span>
+          <p class="hand" style="margin-top:6px">Plans branch: a <span class="hl">variation</span> sits under the plan it came from. Going back is just moving the "current" pointer to an earlier box. A full graph only helps when one plan mixes two others, so a simple <span class="hl-pink">"borrowed from"</span> link covers that.</p>
+        </div>
+        <div class="col">
+          <span class="tag">every box keeps</span>
+          <p class="hand" style="margin-top:6px">name, key details, status, <span class="hl">why it failed</span>, the files changed while it was current, and a <span class="hl-green">git checkpoint</span> of the code when it started and when it was left.</p>
+        </div>
+      </div>
+
+      <h3 class="part-title" style="margin-top:26px">GOING BACK IN 3 STEPS</h3>
+      <div class="steps3">
+        <div class="sticky green">
+          <span class="num">1</span>
+          <p class="hand" style="margin:0"><b>plan_choose</b> "Polling", with the reason. Websockets is marked <span class="hl-pink">failed: proxy drops it</span>.</p>
+        </div>
+        <div class="sticky">
+          <span class="num">2</span>
+          <p class="hand" style="margin:0">The agent sees the path to Polling, its details, what happened last time, and the files Websockets touched, so <span class="hl">nothing leaks across</span>.</p>
+        </div>
+        <div class="sticky pink">
+          <span class="num">3</span>
+          <p class="hand" style="margin:0"><b>plan_restore</b> shows a preview, then on confirm brings the code back. Your files are saved first, ignored files are moved aside (never overwritten), and <span class="hl">undo</span> puts it all back.</p>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:30px">
+        <div class="col">
+          <svg viewBox="0 0 460 200" width="100%" aria-label="Hooks that keep the plan tree in view">
+            <g filter="url(#rough)">
+              <rect x="10" y="20" width="200" height="60" rx="12" fill="#cfe8ff" stroke="#1d2433" stroke-width="3"/>
+              <rect x="250" y="20" width="200" height="60" rx="12" fill="#ffd3ec" stroke="#1d2433" stroke-width="3"/>
+              <rect x="130" y="120" width="200" height="60" rx="12" fill="#fff7a8" stroke="#1d2433" stroke-width="3"/>
+            </g>
+            <g font-size="21" text-anchor="middle">
+              <text x="110" y="46">after a summary</text><text x="110" y="68">or /clear: tree comes back</text>
+              <text x="350" y="46">"go back to the first plan"</text><text x="350" y="68">tree is shown</text>
+              <text x="230" y="146">talking about options:</text><text x="230" y="168">"log them!" reminder</text>
+            </g>
+          </svg>
+        </div>
+        <div class="col">
+          <span class="tag">safe by design</span>
+          <p class="hand" style="margin-top:6px">Checkpoints live under their own git refs, made with a throwaway index. Your <span class="hl">branch, HEAD and staged changes are never touched</span>, and code only changes when the agent confirms a restore.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 5: PLAN VIEWER ================= -->
+    <section id="viewer">
+      <div class="part">PART 5.</div>
+      <div class="part-title">SEE IT: THE PLAN VIEWER</div>
+
+      <div class="row" style="align-items:center">
+        <p class="hand col" style="flex:2 1 420px">One command, <b>view</b>, opens a single page on <span class="hl">your own computer</span>. It draws the whole tree and updates itself every two seconds while the agent works. No sidebar, no clutter, and a <span class="hl-pink">Light / Dark</span> switch at the top.</p>
+        <div class="col" style="flex:1 1 260px"><div class="sticky blue"><pre>/stale-context view</pre><p class="hand" style="margin:6px 0 0">or <b>node bin/stale-context.js view</b></p></div></div>
+      </div>
+
+      <svg viewBox="0 0 980 420" width="100%" aria-label="The viewer page in its light and dark looks" style="margin-top:18px">
+        <g filter="url(#rough)">
+          <!-- LIGHT -->
+          <rect x="20" y="20" width="440" height="330" rx="18" fill="#fbf1e3" stroke="#1d2433" stroke-width="3"/>
+          <rect x="40" y="38" width="90" height="14" rx="7" fill="#2b2b33"/>
+          <rect x="330" y="34" width="110" height="22" rx="11" fill="#fff" stroke="#c9b9a3" stroke-width="2"/>
+          <rect x="333" y="37" width="52" height="16" rx="8" fill="#2b2b33"/>
+          <rect x="40" y="72" width="200" height="120" rx="16" fill="#2b2b33"/>
+          <circle cx="205" cy="104" r="20" fill="#ff8a3d"/>
+          <rect x="56" y="92" width="80" height="10" rx="5" fill="#fbf1e3" opacity=".7"/>
+          <rect x="56" y="112" width="120" height="14" rx="7" fill="#fff"/>
+          <rect x="56" y="160" width="150" height="9" rx="4.5" fill="#ff8a3d"/>
+          <rect x="252" y="72" width="88" height="56" rx="12" fill="#ffd9bd"/>
+          <rect x="352" y="72" width="88" height="56" rx="12" fill="#efe0c8"/>
+          <rect x="252" y="136" width="88" height="56" rx="12" fill="#f8d4d2"/>
+          <rect x="352" y="136" width="88" height="56" rx="12" fill="#ffe9a8"/>
+          <rect x="40" y="206" width="250" height="128" rx="14" fill="#fff" stroke="#e3d3bc" stroke-width="2"/>
+          <rect x="125" y="218" width="80" height="22" rx="8" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+          <path d="M165 240 V256 M165 256 H85 V266 M165 256 H245 V266" fill="none" stroke="#1d2433" stroke-width="2"/>
+          <rect x="52" y="266" width="66" height="22" rx="8" fill="#f8d4d2" stroke="#e23b2e" stroke-width="2"/>
+          <rect x="132" y="266" width="66" height="22" rx="8" fill="#d9f8b6" stroke="#1f4d16" stroke-width="3"/>
+          <rect x="212" y="266" width="66" height="22" rx="8" fill="#fff3b0" stroke="#b58a00" stroke-width="2"/>
+          <rect x="302" y="206" width="138" height="128" rx="14" fill="#fff" stroke="#e3d3bc" stroke-width="2"/>
+          <rect x="314" y="222" width="114" height="10" rx="5" fill="#ffd9bd"/>
+          <rect x="314" y="242" width="96" height="10" rx="5" fill="#efe0c8"/>
+          <rect x="314" y="262" width="104" height="10" rx="5" fill="#efe0c8"/>
+
+          <!-- DARK -->
+          <rect x="520" y="20" width="440" height="330" rx="18" fill="#0f1433" stroke="#1d2433" stroke-width="3"/>
+          <rect x="540" y="38" width="90" height="14" rx="7" fill="#e9ecff"/>
+          <rect x="830" y="34" width="110" height="22" rx="11" fill="#1a2050" stroke="#3a4290" stroke-width="2"/>
+          <rect x="885" y="37" width="52" height="16" rx="8" fill="#8b5cf6"/>
+          <rect x="540" y="72" width="200" height="120" rx="16" fill="#6d4bd8"/>
+          <circle cx="705" cy="104" r="20" fill="#3fe0ff"/>
+          <rect x="556" y="92" width="80" height="10" rx="5" fill="#e9ecff" opacity=".7"/>
+          <rect x="556" y="112" width="120" height="14" rx="7" fill="#fff"/>
+          <rect x="556" y="160" width="150" height="9" rx="4.5" fill="#ff5fb8"/>
+          <rect x="752" y="72" width="88" height="56" rx="12" fill="#1a2050" stroke="#3fe0ff" stroke-width="2"/>
+          <rect x="852" y="72" width="88" height="56" rx="12" fill="#1a2050" stroke="#8b5cf6" stroke-width="2"/>
+          <rect x="752" y="136" width="88" height="56" rx="12" fill="#1a2050" stroke="#ff5fb8" stroke-width="2"/>
+          <rect x="852" y="136" width="88" height="56" rx="12" fill="#1a2050" stroke="#3fe0ff" stroke-width="2"/>
+          <rect x="540" y="206" width="250" height="128" rx="14" fill="#151b45" stroke="#2c3480" stroke-width="2"/>
+          <rect x="625" y="218" width="80" height="22" rx="8" fill="#1a2050" stroke="#e9ecff" stroke-width="2"/>
+          <path d="M665 240 V256 M665 256 H585 V266 M665 256 H745 V266" fill="none" stroke="#e9ecff" stroke-width="2"/>
+          <rect x="552" y="266" width="66" height="22" rx="8" fill="#1a2050" stroke="#ff5fb8" stroke-width="2"/>
+          <rect x="632" y="266" width="66" height="22" rx="8" fill="#1a2050" stroke="#3fe0ff" stroke-width="3"/>
+          <rect x="712" y="266" width="66" height="22" rx="8" fill="#1a2050" stroke="#ffd166" stroke-width="2"/>
+          <rect x="802" y="206" width="138" height="128" rx="14" fill="#151b45" stroke="#2c3480" stroke-width="2"/>
+          <rect x="814" y="222" width="114" height="10" rx="5" fill="#8b5cf6"/>
+          <rect x="814" y="242" width="96" height="10" rx="5" fill="#2c3480"/>
+          <rect x="814" y="262" width="104" height="10" rx="5" fill="#2c3480"/>
+        </g>
+        <g font-size="22" fill="#1d2433" text-anchor="middle">
+          <text x="240" y="384">Light: warm cream, charcoal card, orange glow</text>
+          <text x="740" y="384">Dark: deep navy, violet card, cyan glow</text>
+        </g>
+        <g font-size="17" text-anchor="middle">
+          <text x="140" y="150" fill="#fbf1e3">in use now</text>
+          <text x="640" y="150" fill="#e9ecff">in use now</text>
+          <text x="371" y="328" fill="#7a5a3a">your notes</text>
+          <text x="871" y="328" fill="#b9c0ff">your notes</text>
+          <text x="165" y="324" fill="#1d2433">the tree</text>
+          <text x="665" y="324" fill="#e9ecff">the tree</text>
+        </g>
+        <path d="M470 50 C490 30 500 30 512 46" fill="none" stroke="#ff5fb8" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-pink)"/>
+        <text x="490" y="20" font-size="20" fill="#ff5fb8" text-anchor="middle">switch</text>
+      </svg>
+
+      <div class="steps3">
+        <div class="sticky">
+          <span class="num">?</span>
+          <p class="hand" style="margin:0"><b>Help card</b> on the first visit says what everything means, in plain words. "Got it" hides it; the Help button brings it back.</p>
+        </div>
+        <div class="sticky green">
+          <span class="num">&#9654;</span>
+          <p class="hand" style="margin:0"><b>Replay</b>: drag the slider to watch the tree grow from the first idea to now. A banner says when you are looking at the past.</p>
+        </div>
+        <div class="sticky pink">
+          <span class="num">&#9998;</span>
+          <p class="hand" style="margin:0"><b>Click any box</b> for its summary, why it was left, the files it changed, its saved code and its history.</p>
+        </div>
+        <div class="sticky blue">
+          <span class="num">&#8595;</span>
+          <p class="hand" style="margin:0"><b>Export story</b>: one HTML file with everything inside. Opens anywhere, great for a report.</p>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:34px; align-items:center">
+        <div class="col" style="flex:2 1 420px">
+          <span class="tag">your notes</span>
+          <p class="hand" style="margin-top:6px">Write your own notes on the whole project or on one box: in the viewer, with <b>/stale-context note</b>, or from a terminal. Edit or delete them any time. And the best part: <span class="hl">the agent reads them too</span>, at the start of its next session, after a summary, and when it looks at a plan. Say it once, and every future session knows.</p>
+        </div>
+        <div class="col">
+          <div class="sticky"><pre>/stale-context note Demo is on Friday</pre><pre>stale-context note --plan "Redis cache" "IT will not open the port"</pre></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:26px">
+        <div class="col">
+          <span class="tag">safe by design</span>
+          <p class="hand" style="margin-top:6px">The page only answers <span class="hl">127.0.0.1</span>, loads nothing from the internet, and shows plan text as text, never as code. Saving a note needs a secret key made fresh each time, so no other website can touch your notes.</p>
+        </div>
+        <div class="col">
+          <span class="tag">try it now</span>
+          <p class="hand" style="margin-top:6px"><b>npm run demo</b> opens a made-up project. Wait 20 seconds and a new plan pops into the tree by itself.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 6: SET UP ================= -->
+    <section id="install" class="install">
+      <div class="part">PART 6.</div>
+      <div class="part-title">SET IT UP WITH ONE SLASH COMMAND</div>
+      <div class="steps3">
+        <div class="sticky blue">
+          <span class="num">1</span>
+          <p class="hand" style="margin:0 0 6px">Clone it into a folder that stays put:</p>
+          <pre>git clone https://github.com/HIRA04IRSHAD/stale-context.git</pre>
+        </div>
+        <div class="sticky">
+          <span class="num">2</span>
+          <p class="hand" style="margin:0 0 6px">Install the <b>/stale-context</b> command, once per computer:</p>
+          <pre>node stale-context/bin/stale-context.js install-skill</pre>
+        </div>
+        <div class="sticky green">
+          <span class="num">3</span>
+          <p class="hand" style="margin:0 0 6px">In any project, in Claude Code, turn it on and restart:</p>
+          <pre>/stale-context setup</pre>
+        </div>
+        <div class="sticky pink">
+          <span class="num">4</span>
+          <p class="hand" style="margin:0 0 6px">Then just use it:</p>
+          <pre>/stale-context view
+/stale-context plans
+/stale-context note ...
+/stale-context off</pre>
+        </div>
+      </div>
+      <p class="hand" style="margin-top:22px">Setup keeps everything already in your settings, backs them up once, and refuses to touch a broken file. <b>off</b> removes only stale-context; your plans and notes stay.</p>
+
+      <div class="badges" style="justify-content:center; margin-top:40px">
+        <span class="badge">91 tests pass</span>
+        <span class="badge">0 dependencies</span>
+        <span class="badge">plain Node 18+</span>
+        <span class="badge">about 0.08 s per check</span>
+        <span class="badge">MIT license</span>
+      </div>
+    </section>
+
+    <footer>
+      stale-context v0.1.0 &middot; MIT license
+      <svg width="60" height="30" viewBox="0 0 60 30" aria-hidden="true" style="vertical-align:middle"><use href="#star" x="15" y="15"/><use href="#star" x="44" y="13" transform="rotate(12 44 13)"/></svg>
+    </footer>
+  </div>
+</div>
+</body>
+</html>
