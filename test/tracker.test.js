@@ -101,7 +101,7 @@ test('deleted, renamed and moved files', () => {
   const note = checkAndReport(state, cfg);
   assert.match(note, /- a\.js was deleted\./);
   assert.match(note, /- b\.js was moved to b2\.js/);
-  assert.match(note, new RegExp(`- c\\.js was moved to src\\${path.sep}c\\.js`));
+  assert.match(note, /- c\.js was moved to src\/c\.js/, 'paths in notes use "/" on every OS');
   assert.ok(state.files[path.join(proj, 'src', 'c.js')], 'tracking follows the move');
 });
 

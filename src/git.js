@@ -1,9 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Folders the search must not walk up into, from GIT_CEILING_DIRECTORIES,
+// the same setting git itself honours (so we never pick a repo git would not).
+function ceilings() {
+  const raw = process.env.GIT_CEILING_DIRECTORIES;
+  if (!raw) return [];
+  const norm = (p) => {
+    const r = path.resolve(p);
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  return raw.split(path.delimiter).filter(Boolean).map(norm);
+}
+
 /** Find the git directory for `start` by walking up. Handles worktrees (.git file). */
 export function findGitDir(start) {
   let dir = path.resolve(start || '.');
+  const stop = ceilings();
+  const key = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
   for (;;) {
     const dotgit = path.join(dir, '.git');
     try {
@@ -18,6 +32,8 @@ export function findGitDir(start) {
     }
     const up = path.dirname(dir);
     if (up === dir) return null;
+    // Like git: never walk up into a ceiling folder (or past it).
+    if (stop.includes(key(up))) return null;
     dir = up;
   }
 }

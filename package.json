@@ -8,7 +8,7 @@
     "stale-context": "bin/stale-context.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node scripts/test.js",
     "sample": "node scripts/sample-story.js",
     "demo": "node scripts/demo.js"
   },

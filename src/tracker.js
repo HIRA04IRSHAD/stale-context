@@ -97,12 +97,14 @@ function rangesText(ranges) {
   return 'lines ' + ranges.map(([s, e]) => (s === e ? `${s}` : `${s}-${e}`)).join(', ');
 }
 
+/** A path for messages: relative to the project when inside it, always with "/" (agents accept it on every OS). */
 export function relPath(state, abs) {
+  const slash = (p) => (path.sep === '\\' ? p.split('\\').join('/') : p);
   if (state.cwd) {
     const r = path.relative(state.cwd, abs);
-    if (r && !r.startsWith('..') && !path.isAbsolute(r)) return r;
+    if (r && !r.startsWith('..') && !path.isAbsolute(r)) return slash(r);
   }
-  return abs;
+  return slash(abs);
 }
 
 export function resolvePath(state, p) {
@@ -244,9 +246,16 @@ function buildIndex(idx, dir) {
   let budget = cfg.moveSearchLimit;
   const head = currentHead(state.cwd || dir);
   const root = head ? head.root : state.cwd || dir;
-  const queue = [root];
+  // Search the project folder first, then the rest of the repo: when the repo
+  // is much bigger than the project (say a home folder kept in git), the
+  // budget would otherwise run out before reaching the project's own files.
+  const start = state.cwd && state.cwd !== root && !path.relative(root, state.cwd).startsWith('..') ? state.cwd : null;
+  const queue = start ? [start, root] : [root];
+  const seen = new Set();
   while (queue.length && budget > 0) {
     const d = queue.shift();
+    if (seen.has(d)) continue;
+    seen.add(d);
     let entries;
     try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {

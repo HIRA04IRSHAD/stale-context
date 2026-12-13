@@ -3,9 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { sandbox, lines } from './helpers.js';
+import { sandbox, lines, canSymlink, NO_SYMLINKS } from './helpers.js';
+import { restoreCheckpoint } from '../src/checkpoint.js';
 import { handleHook } from '../src/hook.js';
 import { callTool } from '../src/mcp.js';
 import { loadPlans, pathTo, treeText, emptyTree, addPlan, choosePlan } from '../src/plans.js';
@@ -235,7 +237,12 @@ function restoreRepo() {
   w('a.txt', 'A1\n');
   w('run.sh', '#!/bin/sh\necho hi\n');
   fs.chmodSync(path.join(proj, 'run.sh'), 0o755);
-  fs.symlinkSync('a.txt', path.join(proj, 'link'));
+  // The symlink is only needed by the symlink test; the other restore tests
+  // run the same way without it where symlinks are not allowed.
+  if (canSymlink) {
+    g('config', 'core.symlinks', 'true'); // Git for Windows defaults to false
+    fs.symlinkSync('a.txt', path.join(proj, 'link'));
+  }
   g('add', '-A');
   g('commit', '-qm', 'init');
   callTool('plan_add', { name: 'alpha', choose: true }, proj);
@@ -273,7 +280,7 @@ test('restore copes with a folder where a file used to be, and never stops half 
   assert.equal(fs.readFileSync(path.join(proj, 'a.txt', 'secret.env'), 'utf8'), 'ignored but precious\n');
 });
 
-test('restore brings back symlinks and executable bits', () => {
+test('restore brings back symlinks and executable bits', { skip: !canSymlink && NO_SYMLINKS }, () => {
   const { proj, w } = restoreRepo();
   fs.rmSync(path.join(proj, 'link'));
   w('link', 'now a plain file\n');
@@ -281,7 +288,34 @@ test('restore brings back symlinks and executable bits', () => {
   callTool('plan_restore', { plan: 'alpha', confirm: true }, proj);
   assert.ok(fs.lstatSync(path.join(proj, 'link')).isSymbolicLink());
   assert.equal(fs.readlinkSync(path.join(proj, 'link')), 'a.txt');
-  assert.equal(fs.statSync(path.join(proj, 'run.sh')).mode & 0o777, 0o755);
+  // Windows files have no executable bit to check.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(proj, 'run.sh')).mode & 0o777, 0o755);
+});
+
+test('restore falls back to a plain file when symlinks cannot be made', () => {
+  const { proj } = restoreRepo();
+  // Build a checkpoint holding a symlink with git itself (so this runs even
+  // where symlinks are not allowed), then make symlink creation fail the way
+  // Windows does without Developer Mode.
+  const run = (args, opts = {}) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: proj, stdio: 'pipe', ...opts }).toString().trim();
+  const idx = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'stale-ctx-i-')), 'index');
+  const env = { ...process.env, GIT_INDEX_FILE: idx };
+  const blob = run(['hash-object', '-w', '--stdin'], { input: 'a.txt' });
+  run(['read-tree', 'HEAD'], { env });
+  run(['update-index', '--add', '--cacheinfo', `120000,${blob},shortcut`], { env });
+  const tree = run(['write-tree'], { env });
+  const commit = run(['commit-tree', tree, '-p', 'HEAD', '-m', 'with a symlink']);
+  const orig = fs.symlinkSync;
+  fs.symlinkSync = () => { const e = new Error('EPERM: operation not permitted, symlink'); e.code = 'EPERM'; throw e; };
+  let res;
+  try {
+    res = restoreCheckpoint(proj, commit, { dryRun: false });
+  } finally {
+    fs.symlinkSync = orig;
+  }
+  assert.deepEqual(res.plainLinks, ['shortcut']);
+  assert.equal(fs.readFileSync(path.join(proj, 'shortcut'), 'utf8'), 'a.txt', 'link target written as a plain file');
+  assert.equal(fs.readFileSync(path.join(proj, 'a.txt'), 'utf8'), 'A1\n', 'the rest of the restore still happened');
 });
 
 test('if a restore fails part way, undo still works', () => {

@@ -218,6 +218,7 @@ export function restoreCheckpoint(cwd, target, { dryRun = true, safetyName, onSa
   const blobs = readBlobs(root, plan.writes.map((w) => w.sha));
   let backupDir = null;
   let done = 0;
+  const plainLinks = [];
   try {
     if (plan.backup.length) {
       backupDir = path.join(gitDirOf(root), 'stale-context-backup', String(safety.at));
@@ -242,7 +243,16 @@ export function restoreCheckpoint(cwd, target, { dryRun = true, safetyName, onSa
       else if (st && (st.isSymbolicLink() || w.mode === '120000')) fs.rmSync(abs, { force: true });
       const data = blobs.get(w.sha);
       if (w.mode === '120000') {
-        fs.symlinkSync(data.toString('utf8'), abs);
+        try {
+          fs.symlinkSync(data.toString('utf8'), abs);
+        } catch (err) {
+          // Windows only allows symlinks with Developer Mode on or as
+          // administrator. Do what git does there: a plain file holding the
+          // link's target, rather than stopping the restore part way.
+          if (!['EPERM', 'EACCES', 'ENOSYS', 'EINVAL'].includes(err.code)) throw err;
+          fs.writeFileSync(abs, data);
+          plainLinks.push(w.path);
+        }
       } else {
         fs.writeFileSync(abs, data);
         fs.chmodSync(abs, w.mode === '100755' ? 0o755 : 0o644);
@@ -256,7 +266,7 @@ export function restoreCheckpoint(cwd, target, { dryRun = true, safetyName, onSa
     e.partial = true;
     throw e;
   }
-  return { root, changes, plan, safety, backupDir };
+  return { root, changes, plan, safety, backupDir, plainLinks };
 }
 
 /** After an undo, put files from a restore's backup folder back where they were, if that spot is free. */

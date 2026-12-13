@@ -365,6 +365,9 @@ export function restorePlan(data, ref, { point, confirm = false, undo = false } 
   }
   data.lastBackup = res.backupDir || null;
   if (res.backupDir) out.push(`Files git ignores that were in the way were moved, not deleted, to ${res.backupDir}: ${plan.backup.join(', ')}`);
+  if (res.plainLinks && res.plainLinks.length) {
+    out.push(`These could not be made as symlinks on this computer, so each is a plain file holding the link's target, as git does here (on Windows, Developer Mode allows symlinks): ${res.plainLinks.join(', ')}`);
+  }
   out.push(`Your files from before are saved as ${res.safety.ref}; call plan_restore with undo: true to go back. HEAD, the branch and staged changes were left alone.`);
   return out.join('\n');
 }
