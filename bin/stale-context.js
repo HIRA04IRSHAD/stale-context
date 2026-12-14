@@ -5,7 +5,9 @@ import { runHookCli } from '../src/hook.js';
 import { runMcpServer, callTool } from '../src/mcp.js';
 import { serveView, writeStory } from '../src/view.js';
 import { withPlans, addNote } from '../src/plans.js';
+import { newHandover } from '../src/handover.js';
 import { hooksBlock, setupProject, removeFromProject, installSkill } from '../src/setup.js';
+import { catchUpProject } from '../src/history.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const self = path.join(here, 'stale-context.js');
@@ -18,6 +20,11 @@ Commands:
   mcp                  Run the MCP server on stdio
   setup [--global]     Turn stale-context on for this project (hooks + MCP server)
   setup --remove       Turn it off again (plan trees and notes are kept)
+  catchup              Record where tracking starts, and read git history, HANDOVER.md,
+                       README and TODO into the project history (safe to run again)
+  history              Show the project history (work done before tracking started)
+  handover [--print]   Write HANDOVER.md if there is none, else refresh its stale-context
+                       block; --print shows it instead of writing
   install-skill        Install the /stale-context skill for Claude Code
   init                 Print the settings.json hooks block and the MCP add command
   status               Files read in the latest session and whether each is current
@@ -57,7 +64,12 @@ switch (cmd) {
         const r = setupProject(dir, { bin: self, global });
         console.log(r.changed.length ? `stale-context is on${global ? ' for all projects' : ` for ${dir}`}. Changed:\n  ${r.changed.join('\n  ')}` : 'stale-context was already set up here. Nothing changed.');
         if (global) console.log(`For the stale_* and plan_* tools in every project, also run:\n  claude mcp add --scope user stale-context -- node "${self}" mcp`);
-        console.log('Start a new Claude Code session (or restart it) so the hooks load.');
+        try {
+          console.log('\n' + catchUpProject(dir));
+        } catch (err) {
+          console.log(`\nCould not read the project history yet (${err.message.split('\n')[0]}). Run \`stale-context catchup\` later.`);
+        }
+        console.log('\nStart a new Claude Code session (or restart it) so the hooks load.');
       }
     } catch (err) {
       console.error(err.message);
@@ -83,6 +95,21 @@ switch (cmd) {
     break;
   case 'plans':
     console.log(callTool('plan_tree'));
+    break;
+  case 'catchup':
+  case 'catch-up':
+    console.log(catchUpProject(process.env.CLAUDE_PROJECT_DIR || process.cwd()));
+    break;
+  case 'history':
+    console.log(callTool('plan_history'));
+    break;
+  case 'handover':
+    if (rest.includes('--print')) {
+      const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+      console.log(withPlans(dir, (d) => newHandover(d, dir)));
+    } else {
+      console.log(callTool('plan_handover'));
+    }
     break;
   case 'plan':
     if (!rest[0]) { console.error('Usage: stale-context plan <name|id>'); process.exit(1); }

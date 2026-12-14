@@ -2,6 +2,7 @@
 // for its details, replays how the tree grew, and lists the files the agent
 // read. `serveView` runs it live on 127.0.0.1; `storyHtml` makes one
 // self-contained file with the data built in.
+import { historyView } from './history.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -99,6 +100,7 @@ export function viewData(cwd, { files } = {}) {
       at: Number(u.at) || null, editedAt: Number(u.editedAt) || null,
     })),
     files: files || fileRows(dir),
+    history: historyView(data, dir),
   };
 }
 

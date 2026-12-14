@@ -711,9 +711,76 @@
       </div>
     </section>
 
-    <!-- ================= PART 6: SET UP ================= -->
-    <section id="install" class="install">
+    <!-- ================= PART 6: ALREADY HALFWAY ================= -->
+    <section id="catchup">
       <div class="part">PART 6.</div>
+      <div class="part-title">ALREADY HALFWAY? IT CATCHES UP</div>
+      <p class="hand" style="margin-top:4px">Most projects are not new. Add stale-context to one that is half done and it does not start from an empty page: it <span class="hl">reads what came before</span>.</p>
+
+      <svg viewBox="0 0 1000 190" width="100%" aria-label="A line of commits up to a flag that says tracking started here, then the plan tree after it">
+        <g filter="url(#rough)">
+          <path d="M30 100 H640" stroke="#2b4c9b" stroke-width="6" stroke-linecap="round" fill="none"/>
+          <path d="M700 100 H960" stroke="#8d5cf6" stroke-width="6" stroke-dasharray="14 10" stroke-linecap="round" fill="none"/>
+          <circle cx="70" cy="100" r="15" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/>
+          <circle cx="190" cy="100" r="15" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/>
+          <circle cx="310" cy="100" r="15" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/>
+          <circle cx="430" cy="100" r="15" fill="#ffe94a" stroke="#1d2433" stroke-width="3"/>
+          <circle cx="550" cy="100" r="18" fill="#ff5fb8" stroke="#1d2433" stroke-width="3"/>
+          <path d="M660 140 V30" stroke="#1d2433" stroke-width="5" stroke-linecap="round"/>
+          <path d="M662 32 H740 L722 52 L740 72 H662 Z" fill="#6fdc5a" stroke="#1d2433" stroke-width="3"/>
+          <rect x="770" y="70" width="80" height="56" rx="10" fill="#d9f8b6" stroke="#1d2433" stroke-width="3"/>
+          <rect x="880" y="70" width="80" height="56" rx="10" fill="#cfe8ff" stroke="#1d2433" stroke-width="3"/>
+        </g>
+        <g font-size="20" text-anchor="middle">
+          <text x="70" y="148">setup</text><text x="190" y="148">login</text><text x="310" y="148">cart</text><text x="430" y="148">filters</text>
+          <text x="550" y="148">search</text>
+          <text x="700" y="172" font-size="22">tracking started here</text>
+          <text x="810" y="104">plan A</text><text x="920" y="104">plan B</text>
+          <text x="330" y="40" font-size="24" fill="#2b4c9b">before: read from git, README, TODO, HANDOVER.md</text>
+        </g>
+      </svg>
+
+      <div class="steps3">
+        <div class="sticky blue">
+          <span class="num">1</span>
+          <p class="hand" style="margin:0"><b>A starting point.</b> Setup snaps every file (name, size, hash) and saves the code as it is, under its own git ref. Later it can say <span class="hl">what changed since</span>, and go back there.</p>
+        </div>
+        <div class="sticky">
+          <span class="num">2</span>
+          <p class="hand" style="margin:0"><b>A history.</b> It reads the last commits plus HANDOVER.md, README and TODO: the goal, what is done, decisions, what is in progress and next. Ticked boxes count as done.</p>
+        </div>
+        <div class="sticky green">
+          <span class="num">3</span>
+          <p class="hand" style="margin:0"><b>No notes?</b> <b>/stale-context handover</b> writes HANDOVER.md, and the agent fills it in. Then catch-up reads it.</p>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:30px; align-items:center">
+        <div class="col">
+          <div class="sticky pink" style="transform:rotate(-1deg)"><pre># Handover: Card shop
+## Goal
+## Done so far
+## Decisions
+## In progress
+## Next steps
+&lt;!-- stale-context:auto:start --&gt;
+### Current approach
+### Approaches already tried
+### Notes &middot; Recent commits
+&lt;!-- stale-context:auto:end --&gt;</pre></div>
+        </div>
+        <div class="col" style="flex:1.4 1 360px">
+          <span class="tag">any agent can read it</span>
+          <p class="hand" style="margin-top:6px">HANDOVER.md is plain markdown, so <span class="hl">Cursor, Codex, another Claude or a person</span> can pick the project up. You write the top part. At the end of <b>every session</b> stale-context refreshes only the marked block at the bottom: the approach in use, what was tried and why it was left, your notes, recent commits and changed files.</p>
+          <span class="tag" style="margin-top:14px">in the viewer</span>
+          <p class="hand" style="margin-top:6px">A <span class="hl-green">history bar</span> sits above the plan tree: goal, done, next, and the commits as dots up to the flag. Click one, then ask the agent <b>"go back to commit abc1234"</b>: preview first, undo any time.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 7: SET UP ================= -->
+    <section id="install" class="install">
+      <div class="part">PART 7.</div>
       <div class="part-title">SET IT UP WITH ONE SLASH COMMAND</div>
       <div class="steps3">
         <div class="sticky blue">
@@ -735,15 +802,17 @@
           <span class="num">4</span>
           <p class="hand" style="margin:0 0 6px">Then just use it:</p>
           <pre>/stale-context view
+/stale-context history
+/stale-context handover
 /stale-context plans
 /stale-context note ...
 /stale-context off</pre>
         </div>
       </div>
-      <p class="hand" style="margin-top:22px">Setup keeps everything already in your settings, backs them up once, and refuses to touch a broken file. <b>off</b> removes only stale-context; your plans and notes stay.</p>
+      <p class="hand" style="margin-top:22px">Setup also catches up on a project that is already under way. It keeps everything already in your settings, backs them up once, and refuses to touch a broken file. <b>off</b> removes only stale-context; your plans and notes stay.</p>
 
       <div class="badges" style="justify-content:center; margin-top:40px">
-        <span class="badge">91 tests pass</span>
+        <span class="badge">109 tests pass</span>
         <span class="badge">0 dependencies</span>
         <span class="badge">plain Node 18+</span>
         <span class="badge">about 0.08 s per check</span>

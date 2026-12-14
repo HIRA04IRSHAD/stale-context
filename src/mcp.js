@@ -3,6 +3,8 @@ import readline from 'node:readline';
 import { loadConfig } from './config.js';
 import { loadState, saveState, withLock, latestSession } from './store.js';
 import { withPlans, recoveredNote, addPlan, choosePlan, updatePlan, treeText, showText, restorePlan, STATUSES } from './plans.js';
+import { catchUp, catchUpText, historyText, restoreHistory } from './history.js';
+import { refreshHandover, handoverText } from './handover.js';
 import {
   statusReport, fullDiff, checkAndReport, statsReport, resolvePath, relPath,
 } from './tracker.js';
@@ -109,10 +111,24 @@ export const TOOLS = [
       properties: {
         plan: { type: 'string' },
         point: { type: 'string', enum: ['start', 'end'], description: 'start: code when the plan began; end: code when it was left (default end, else start).' },
+        history: { type: 'string', description: 'Instead of a plan: a commit id from plan_history, or "start" for the code as it was when tracking began.' },
         confirm: { type: 'boolean' },
         undo: { type: 'boolean', description: 'Go back to the code as it was before the last restore.' },
       },
     },
+  },
+  {
+    name: 'plan_history',
+    description: 'What happened in this project before tracking started: goal, work done, decisions, what is in progress and next ' +
+      '(from HANDOVER.md, README and TODO) and the git commits, with where tracking began. Read it before planning in a project that was already under way. ' +
+      'catch_up: true reads the git history and those files again.',
+    inputSchema: { type: 'object', properties: { catch_up: { type: 'boolean' } } },
+  },
+  {
+    name: 'plan_handover',
+    description: 'Write HANDOVER.md (if the project has none) or refresh the block stale-context keeps in it. After writing a new one, ' +
+      'improve its Goal, Done so far, Decisions, In progress and Next steps sections in plain markdown that any agent can follow, and leave the marked block alone.',
+    inputSchema: { type: 'object', properties: {} },
   },
 ];
 
@@ -209,8 +225,24 @@ export function callTool(name, args = {}, cwd = process.cwd()) {
       if (!args.plan) throw new Error('plan is required');
       return plans(cwd, (data) => showText(data, args.plan));
     case 'plan_restore':
-      if (!args.plan && !args.undo) throw new Error('plan is required (or undo: true)');
+      if (args.history && !args.undo) {
+        return plans(cwd, (data) => restoreHistory(data, args.history, { confirm: !!args.confirm }));
+      }
+      if (!args.plan && !args.undo) throw new Error('plan is required (or history, or undo: true)');
       return plans(cwd, (data) => restorePlan(data, args.plan, { point: args.point, confirm: !!args.confirm, undo: !!args.undo }));
+    case 'plan_history': {
+      const dir = planDir(cwd);
+      const cfg = loadConfig(dir);
+      return plans(cwd, (data) => {
+        const head = args.catch_up || !(data.history && data.history.baseline)
+          ? catchUpText(catchUp(data, dir, { commits: cfg.historyCommits }), dir) + '\n\n' : '';
+        return head + historyText(data, dir);
+      });
+    }
+    case 'plan_handover': {
+      const dir = planDir(cwd);
+      return plans(cwd, (data) => handoverText(refreshHandover(data, dir, { create: true }), dir));
+    }
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

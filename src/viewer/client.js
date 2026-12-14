@@ -18,6 +18,7 @@
   var confirmDel = null; // id of the note waiting for "Delete?"
   var noteError = '';
   var busy = false;
+  var histPick = null;   // short id of the commit picked in the history bar
   var helpOpen = true;
   try { helpOpen = window.localStorage.getItem('stale-context-help') !== 'hidden'; } catch (e) { /* storage off */ }
   // Light or dark: your choice is remembered; until you pick, it follows the computer.
@@ -67,6 +68,7 @@
     sun: 'M8 4.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zM7.3 0h1.4v2.4H7.3zm0 13.6h1.4V16H7.3zM0 7.3h2.4v1.4H0zm13.6 0H16v1.4h-2.4zM2 3l1-1 1.7 1.7-1 1zm9.3 9.3 1-1L14 13l-1 1zM2 13l1.7-1.7 1 1L3 14zm9.3-9.3L13 2l1 1-1.7 1.7z',
     moon: 'M6.4 1.2a6.9 6.9 0 1 0 8.4 8.4A5.6 5.6 0 0 1 6.4 1.2z',
     arrow: 'M8.6 3.4 13.2 8l-4.6 4.6-1-1L10.5 8.7H2.8V7.3h7.7L7.6 4.4z',
+    flag: 'M3 1h1.5v14H3zM5.5 2h8l-2 3 2 3h-8z',
     help: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm.9 11.2H7.1v-1.7h1.8zm1.6-5.6c-.3.5-.8.9-1.3 1.2-.4.3-.5.5-.5 1v.3H7.1v-.4c0-.8.3-1.3 1-1.8.5-.3.8-.6.8-1.1 0-.5-.4-.8-.9-.8-.6 0-1 .4-1 1H5.2C5.3 3.9 6.4 3 8 3c1.6 0 2.8.9 2.8 2.3 0 .5-.1.9-.3 1.3z',
   };
 
@@ -409,6 +411,7 @@
       ['Reading the tree', 'Each card is one approach. A line down means "built on top of". A dashed blue arrow means "borrowed an idea from". The colour shows how it went.'],
       ['Click a card', 'See why the agent picked it or moved on, which files it changed, and add your own notes.'],
       ['Replay', 'Press play or drag the slider under the tree to watch the plans grow step by step. The end button brings you back to now.'],
+      ['Before tracking', 'The history bar shows how the project got here: its goal, what was done and the git commits before stale-context started watching.'],
     ];
     return el('section', { cls: 'help panel' }, [
       el('div', { cls: 'help-title' }, [el('h2', { text: 'New here? A quick guide' })]),
@@ -470,6 +473,96 @@
       tile('note', 'amber', 'Your notes', String(data.notes.length), data.notes.length ? 'Saved with the plan tree' : (CAN_EDIT ? 'Add one on any approach' : 'None in this copy')),
     ]);
     return el('div', { cls: 'overview' }, [hero, tiles]);
+  }
+
+
+  // ----- the history bar: how the project got here before tracking began -----
+  function listCard(ic, tone, title, items, empty, more) {
+    var body = items.length
+      ? el('ul', { cls: 'hist-list' }, items.slice(0, 4).map(function (t) { return el('li', { text: t }); }))
+      : el('p', { cls: 'muted', text: empty });
+    return el('div', { cls: 'hist-card' }, [
+      el('div', { cls: 'hist-card-head' }, [el('span', { cls: 'stat-icon small ' + tone }, [icon(ic)]), el('b', { text: title }),
+        items.length > 4 ? el('span', { cls: 'count', text: '+' + (items.length - 4) + ' more' }) : null]),
+      body,
+      more || null,
+    ]);
+  }
+  function drawHistory() {
+    var h = data.history;
+    var box = el('section', { cls: 'panel history', id: 'before' }, [
+      el('div', { cls: 'panel-head' }, [
+        el('div', {}, [el('div', { cls: 'eyebrow', text: 'Before tracking' }), el('h2', { text: 'How the project got here' })]),
+        h && h.startedAt ? el('span', { cls: 'count', text: 'Tracking started ' + fmt(h.startedAt) }) : null,
+      ]),
+    ]);
+    if (!h) {
+      box.appendChild(el('div', { cls: 'pad' }, [
+        el('p', { cls: 'muted', text: 'No history yet. If this project was started before stale-context, its earlier work can show here.' }),
+        el('p', { cls: 'muted' }, ['In Claude Code, type ', el('span', { cls: 'code', text: '/stale-context catchup' }),
+          ' to read the git history, README and TODO. No HANDOVER.md? ', el('span', { cls: 'code', text: '/stale-context handover' }), ' writes one first.']),
+      ]));
+      return box;
+    }
+    var s = h.summary;
+    var src = s.sources.length ? 'From ' + s.sources.join(', ') + (h.commits.length ? ' and the git history.' : '.') : (h.commits.length ? 'From the git history.' : '');
+    box.appendChild(hintBar('What happened before stale-context started watching. ' + src));
+    var ahead = s.inProgress.map(function (t) { return 'Now: ' + t; }).concat(s.next);
+    var goal = el('div', { cls: 'hist-card goal' }, [
+      el('div', { cls: 'hist-card-head' }, [el('span', { cls: 'stat-icon small peach' }, [icon('flag')]), el('b', { text: s.title || 'Goal' })]),
+      el('p', { cls: s.goal ? '' : 'muted', text: s.goal || 'No goal written down yet. Add one to HANDOVER.md or README.md.' }),
+      s.decisions.length ? el('p', { cls: 'hist-dec', text: plural(s.decisions.length, 'decision', 'decisions') + ' recorded: ' + clip(s.decisions[0], 120) }) : null,
+    ]);
+    box.appendChild(el('div', { cls: 'hist-cards' }, [
+      goal,
+      listCard('check', 'sage', 'Done before tracking', s.done, h.commits.some(function (c) { return c.before; }) ? 'See the commits below.' : 'Nothing written down yet.'),
+      listCard('arrow', 'sand', 'In progress and next', ahead, 'Nothing written down yet.'),
+    ]));
+
+    // Commits, oldest to newest, with a marker where tracking started.
+    if (h.commits.length) {
+      var before = h.commits.filter(function (c) { return c.before; });
+      var pickC = null;
+      h.commits.forEach(function (c) { if (c.sha === histPick) pickC = c; });
+      if (!pickC) pickC = before.length ? before[before.length - 1] : h.commits[h.commits.length - 1];
+      var strip = el('div', { cls: 'hist-strip', role: 'list' });
+      var marked = false;
+      var marker = function () {
+        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as ' + h.checkpoint.commit + ')' : '') }, [
+          el('span', { cls: 'hist-flag' }, [icon('flag')]), el('span', { text: 'Tracking started here' })]);
+      };
+      h.commits.forEach(function (c) {
+        if (!c.before && !marked) { strip.appendChild(marker()); marked = true; }
+        strip.appendChild(el('button', {
+          cls: 'hist-dot' + (c.before ? '' : ' after') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
+          title: c.sha + '  ' + c.subject, 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
+          onclick: function () { histPick = c.sha; render(); },
+        }));
+      });
+      if (!marked) strip.appendChild(marker());
+      var stat = [];
+      if (pickC.files) stat.push(plural(pickC.files, 'file', 'files') + ' changed');
+      if (pickC.ins || pickC.del) stat.push('+' + pickC.ins + ' / -' + pickC.del + ' lines');
+      box.appendChild(el('div', { cls: 'hist-commits' }, [
+        el('div', { cls: 'hist-commits-head' }, [el('h3', { text: 'Commits' }),
+          el('span', { cls: 'count', text: plural(before.length, 'before tracking', 'before tracking') + (h.commits.length > before.length ? ', ' + (h.commits.length - before.length) + ' since' : '') })]),
+        el('div', { cls: 'scroll-x' }, [strip]),
+        el('div', { cls: 'hist-pick' }, [
+          el('div', { cls: 'hist-pick-top' }, [el('span', { cls: 'code', text: pickC.sha }), el('b', { text: pickC.subject || '(no message)' })]),
+          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.before ? '' : ' · after tracking started') }),
+          hint('To bring the code back to this point, ask your agent: "go back to commit ' + pickC.sha + '". It shows what would change and asks you first. Your current files are saved, so it can be undone.'),
+        ]),
+      ]));
+    } else if (h.checkpoint) {
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as ' + h.checkpoint.commit + '.' }));
+    }
+    if (h.since) {
+      var line = h.since.count
+        ? plural(h.since.count, 'file has', 'files have') + ' changed since tracking started (' + h.since.changed + ' edited, ' + h.since.added + ' new, ' + h.since.removed + ' removed)' + (h.since.list.length ? ': ' + h.since.list.slice(0, 4).map(function (x) { return x.path; }).join(', ') + (h.since.count > 4 ? ', ...' : '') : '')
+        : 'No files have changed since tracking started.';
+      box.appendChild(el('p', { cls: 'hist-since', text: line }));
+    }
+    return box;
   }
 
   // ----- the inspector on the right -----
@@ -687,6 +780,7 @@
         pageHead(),
         helpCard(),
         overview(st),
+        drawHistory(),
         el('div', { cls: 'layout' }, [treePanel, drawPanel(st)]),
         el('div', { cls: 'lower' }, [drawNotes(), drawTimeline()]),
         el('div', { cls: 'lower one' }, [drawFiles()]),
@@ -708,7 +802,7 @@
   function setData(d) {
     data = d;
     if (!data.notes) data.notes = [];
-    lastJson = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+    lastJson = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes, d.history]);
     if (atEnd && !playing) step = data.events.length;
     else step = Math.min(step, data.events.length);
     if (editing != null && !data.notes.some(function (x) { return x.id === editing; })) editing = null;
@@ -720,7 +814,7 @@
       return r.json();
     }).then(function (d) {
       if (!d.notes) d.notes = [];
-      var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+      var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes, d.history]);
       if (!live) { live = true; render(); }
       if (key === lastJson) return;
       setData(d);
@@ -732,7 +826,7 @@
 
   render();
   if (MODE === 'live') {
-    lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes]);
+    lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes, data.history]);
     setInterval(poll, 2000);
   }
 })();

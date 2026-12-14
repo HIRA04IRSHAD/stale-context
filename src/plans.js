@@ -21,10 +21,10 @@ export function planRoot(cwd) {
   const g = findGitDir(dir);
   return g ? g.root : dir;
 }
-function projectKey(cwd) {
+export function projectKey(cwd) {
   return sha256(planRoot(cwd)).slice(0, 16);
 }
-function plansFile(cwd) {
+export function plansFile(cwd) {
   return path.join(homeDir(), 'plans', projectKey(cwd) + '.json');
 }
 
@@ -220,7 +220,7 @@ export function choosePlan(data, ref, { leaveAs = 'tried', reason = '' } = {}, o
   return switchBriefing(data, target, left, wasUsed);
 }
 
-function fmtDate(ms) {
+export function fmtDate(ms) {
   return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
 }
 
@@ -333,6 +333,14 @@ export function restorePlan(data, ref, { point, confirm = false, undo = false } 
     target = cp.commit;
     what = `plan #${n.id} "${n.name}" (${which} checkpoint, ${fmtDate(cp.at)})`;
   }
+  return restoreTo(data, target, what, { confirm, undo });
+}
+
+/**
+ * Bring the working files back to `target` (any commit in the repo), saving
+ * the current files first. Shared by plan checkpoints and project history.
+ */
+export function restoreTo(data, target, what, { confirm = false, undo = false, tool = 'plan_restore' } = {}) {
   const prevBackup = data.lastBackup || null;
   const res = restoreCheckpoint(data.cwd, target, {
     dryRun: !confirm,
@@ -354,7 +362,7 @@ export function restorePlan(data, ref, { point, confirm = false, undo = false } 
     }
     return [`Restoring ${what} would touch ${list.length} file(s):`, ...list, ...extra,
       'Nothing has changed yet. Your current files would be saved first, so this can be undone.',
-      'Ask the user before you confirm. To go ahead, call plan_restore again with confirm: true.'].join('\n');
+      `Ask the user before you confirm. To go ahead, call ${tool} again with confirm: true.`].join('\n');
   }
   const out = [`Restored ${what}. ${list.length} file(s) changed:`, ...list, ...extra];
   if (undo && prevBackup) {

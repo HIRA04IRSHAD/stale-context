@@ -17,6 +17,7 @@ delete process.env.CLAUDE_PROJECT_DIR;
 
 const { emptyTree, addPlan, choosePlan, updatePlan, savePlans, loadPlans } = await import('../src/plans.js');
 const { serveView } = await import('../src/view.js');
+const { sampleHistory } = await import('./sample-history.js');
 
 let clock = Date.now() - 2 * 3600000;
 const realNow = Date.now;
@@ -26,6 +27,7 @@ const noGit = { checkpoints: false };
 const cp = (sha, branch = 'main') => ({ commit: sha, branch, at: clock });
 
 const d = emptyTree(proj);
+d.history = sampleHistory(Date.now() - 3600000);
 addPlan(d, { name: 'Redis cache', summary: 'Cache search results in Redis for 10 minutes', details: 'Key: query + filters\nInvalidate on product update' });
 tick(2);
 addPlan(d, { name: 'Postgres full-text index', summary: 'GIN index on name and description', details: 'to_tsvector on name || description' });

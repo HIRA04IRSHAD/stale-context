@@ -16,6 +16,7 @@ delete process.env.CLAUDE_PROJECT_DIR;
 
 const { emptyTree, addPlan, choosePlan, updatePlan, addNote, savePlans } = await import('../src/plans.js');
 const { pageHtml, viewData } = await import('../src/view.js');
+const { sampleHistory } = await import('./sample-history.js');
 
 // A clock that moves forward a few minutes per step, starting on a weekday morning.
 let clock = Date.UTC(2026, 11, 9, 4, 10);
@@ -26,6 +27,7 @@ const noGit = { checkpoints: false };
 const cp = (sha, branch = 'main') => ({ commit: sha, branch, at: clock });
 
 const d = emptyTree(proj);
+d.history = sampleHistory(clock);
 addNote(d, { text: 'Goal: product search under 100 ms before the demo on Friday.' });
 tick(1);
 addPlan(d, { name: 'Redis cache', summary: 'Cache search results in Redis for 10 minutes', details: 'Key: query + filters\nInvalidate on product update' });

@@ -11,6 +11,8 @@ const EVENTS = {
   UserPromptSubmit: null,
   PreToolUse: 'Read|Edit|MultiEdit|Write|NotebookEdit',
   PostToolUse: '*',
+  // Refreshes HANDOVER.md when a session ends.
+  SessionEnd: null,
 };
 
 export function hookCommand(bin) { return `node "${bin}" hook`; }
@@ -127,8 +129,8 @@ export function skillText(bin) {
   const run = `node "${bin}"`;
   return `---
 name: stale-context
-description: Use stale-context in this project. Sets it up, shows the plan tree (every approach the agent considered and where things stand), opens the plan viewer in the browser, adds the user's notes, and shows which files changed since they were read. Use when the user types /stale-context or asks about the plan tree, the plan viewer, their notes or stale files.
-argument-hint: "[setup | view | plans | plan <name> | note <text> | status | stats | export | off]"
+description: Use stale-context in this project. Sets it up, catches up on a project that was already under way (git history, HANDOVER.md, README, TODO), writes HANDOVER.md for any agent, shows the plan tree (every approach the agent considered and where things stand), opens the plan viewer in the browser, adds the user's notes, and shows which files changed since they were read. Use when the user types /stale-context or asks about the project history, a handover, the plan tree, the plan viewer, their notes or stale files.
+argument-hint: "[setup | catchup | history | handover | view | plans | plan <name> | note <text> | status | stats | export | off]"
 ---
 
 # stale-context
@@ -147,7 +149,24 @@ Do what the user asked for in $ARGUMENTS. With no arguments, run \`status\` and
 - **setup**: run \`${run} setup\`. It adds the hooks to .claude/settings.json and the
   MCP server to .mcp.json in this project, keeping everything else in those files.
   Tell the user to restart Claude Code (or start a new session) so the hooks load.
-  Before running it, say in one line which two files it changes.
+  Before running it, say in one line which two files it changes. Setup also
+  catches up (see below), so a project that is already halfway starts with its
+  history. If its output says there is no HANDOVER.md, offer to write one.
+- **catchup**: run \`${run} catchup\`. It records where tracking started (a
+  snapshot of every file, and a saved copy of the code in a git repo) and reads
+  the git history plus HANDOVER.md, README and TODO into the project history
+  that the viewer shows above the plan tree. Safe to run again: it rereads the
+  history and keeps the starting point.
+- **history**: run \`${run} history\` and summarise what was done before
+  tracking started, what is in progress and what is next.
+- **handover**: run \`${run} handover\`. If it says it wrote a new HANDOVER.md,
+  read that file and improve the Goal, Done so far, Decisions, In progress and
+  Next steps sections from what you know of the project (its code, README,
+  history and this conversation), in plain markdown any person or other agent
+  (Cursor, Codex and so on) can follow. Do not edit the marked block at the
+  bottom; stale-context rewrites it at the end of each session. Then run
+  \`${run} catchup\` so the history uses it. If the file already existed, it
+  only refreshes the marked block; offer to update the sections above it too.
 - **view**: run \`${run} view\` in the background (it keeps running) and give the
   user the link it prints. The page only answers this computer. To stop it, stop
   that background command.

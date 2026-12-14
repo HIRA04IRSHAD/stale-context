@@ -5,6 +5,8 @@ import path from 'node:path';
 import { loadConfig, homeDir } from './config.js';
 import { loadState, saveState, withLock, maybeGc, newState } from './store.js';
 import { loadPlans, withPlans, briefing, promptNote, noteFile, recoveredNote } from './plans.js';
+import { catchUp, hasHistory, historyBriefing } from './history.js';
+import { refreshHandover } from './handover.js';
 import {
   recordRead, recordWrite, checkAndReport, checkFile, applyChange, buildNote,
   readRange, resolvePath, relPath, readFileInfo,
@@ -51,9 +53,25 @@ export function handleHook(input) {
       // Put the plan tree back in front of the agent (new session, resume,
       // or after its context was cleared or summarized).
       if (cfg.planTree) {
-        const data = loadPlans(projectDir(cwd));
-        const b = recoveredNote(data) + (briefing(data) || '');
-        if (b) out = context('SessionStart', b);
+        const dir = projectDir(cwd);
+        let data = loadPlans(dir);
+        if (cfg.catchUp && !hasHistory(data) && !data.recovered) {
+          // First session in a project that may already be half done: note
+          // where tracking starts and read what came before.
+          try {
+            data = withPlans(dir, (d) => { catchUp(d, dir, { commits: cfg.historyCommits }); return d; });
+          } catch { /* never block the session on this */ }
+        }
+        const parts = [recoveredNote(data), historyBriefing(data), briefing(data)].filter(Boolean);
+        if (parts.length) out = context('SessionStart', parts.join('\n\n'));
+      }
+    } else if (event === 'SessionEnd') {
+      // Keep HANDOVER.md current for whoever (or whichever agent) comes next.
+      if (cfg.planTree && cfg.handover !== 'off') {
+        const dir = projectDir(cwd);
+        try {
+          withPlans(dir, (d) => refreshHandover(d, dir, { create: cfg.handover === 'create' }));
+        } catch { /* ignore */ }
       }
     } else if (event === 'PreToolUse') {
       out = preToolUse(state, input, cfg);

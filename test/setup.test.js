@@ -24,7 +24,7 @@ test('setup adds the hooks and the MCP server, and keeps what was there', () => 
   assert.equal(s.model, 'x');
   assert.deepEqual(s.hooks.PreToolUse[0], mine, 'their own hook stays first');
   assert.equal(s.hooks.PreToolUse[1].matcher, 'Read|Edit|MultiEdit|Write|NotebookEdit');
-  for (const ev of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']) {
+  for (const ev of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SessionEnd']) {
     assert.ok(JSON.stringify(s.hooks[ev]).includes('stale-context.js\\" hook'), ev);
   }
   const m = read(path.join(dir, '.mcp.json'));
@@ -37,7 +37,7 @@ test('setup adds the hooks and the MCP server, and keeps what was there', () => 
   setupProject(dir, { bin: 'C:\\Tools\\stale-context\\bin\\stale-context.js' });
   const again = read(path.join(dir, '.claude', 'settings.json'));
   const all = JSON.stringify(again.hooks);
-  assert.equal((all.match(/ hook"/g) || []).length, 4, 'one hook per event, never doubled');
+  assert.equal((all.match(/ hook"/g) || []).length, 5, 'one hook per event, never doubled');
   assert.ok(!all.includes('/opt/sc'));
   assert.ok(all.includes('C:\\\\Tools'));
 });

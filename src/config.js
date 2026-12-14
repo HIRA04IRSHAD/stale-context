@@ -30,6 +30,15 @@ export const DEFAULTS = {
   planReminderEvery: 5,
   // Sessions not touched for this many days are removed.
   keepDays: 7,
+  // Projects already under way: at the first session start, snapshot every
+  // file and read the git history and HANDOVER/README/TODO into a history.
+  catchUp: true,
+  // HANDOVER.md at the end of each session: "update" (refresh the block
+  // stale-context keeps in an existing one), "create" (also write one when the
+  // project has none), "off".
+  handover: 'update',
+  // Git commits read into the history.
+  historyCommits: 60,
 };
 
 export function homeDir() {

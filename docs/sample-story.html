@@ -395,11 +395,52 @@ footer { margin-top: 28px; color: var(--faint); font-size: 12.5px; text-align: c
 .confirm span { margin-right: auto; }
 .note-error { color: var(--c-failed); font-size: 13px; margin: 8px 0 0; }
 
+/* History bar: how the project got here before tracking began. */
+.history { margin-bottom: 20px; }
+.history .panel-head h2 { margin-top: 4px; }
+.history .panel-head .count { margin-left: auto; }
+.hist-cards { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; padding: 6px 24px 4px; }
+@media (max-width: 900px) { .hist-cards { grid-template-columns: 1fr; } }
+.hist-card { background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: 16px; padding: 14px 16px; min-width: 0; }
+.hist-card.goal { background: linear-gradient(135deg, var(--accent-soft), transparent 70%), var(--panel-2); }
+.hist-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.hist-card-head .count { margin-left: auto; color: var(--faint); font-size: 12px; font-weight: 600; }
+.hist-card p { margin: 0; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.hist-card p.hist-dec { margin-top: 8px; color: var(--muted); font-size: 12.5px; }
+.stat-icon.small { width: 30px; height: 30px; }
+.stat-icon.small svg { width: 14px; height: 14px; }
+.hist-list { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+.hist-list li { overflow-wrap: anywhere; }
+.hist-list li + li { margin-top: 3px; }
+.hist-commits { padding: 14px 24px 4px; }
+.hist-commits-head { display: flex; align-items: baseline; gap: 10px; }
+.hist-commits-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.hist-commits-head .count { color: var(--faint); font-size: 12px; font-weight: 600; }
+.scroll-x { overflow-x: auto; padding: 4px 2px 6px; }
+.hist-strip { position: relative; display: flex; align-items: center; gap: 10px; min-width: max-content; padding: 16px 6px; }
+.hist-strip::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 3px; background: var(--accent-grad); opacity: .45; }
+.hist-dot { position: relative; flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 3px solid var(--panel-solid); background: var(--accent); cursor: pointer; box-shadow: 0 0 0 1px var(--border); transition: transform .15s; }
+.hist-dot:hover { transform: scale(1.25); }
+.hist-dot.after { background: var(--faint); opacity: .75; }
+.hist-dot.on { width: 22px; height: 22px; background: var(--accent-grad); box-shadow: 0 0 0 3px var(--accent-soft), 0 4px 10px var(--accent-soft); }
+.hist-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.hist-start { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--primary-bg); color: var(--on-ink); font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 14px var(--accent-soft); }
+.hist-flag { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; align-items: center; justify-content: center; background: var(--accent-grad); }
+.hist-flag svg { width: 10px; height: 10px; fill: #ffffff; }
+.hist-pick { margin-top: 6px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border-soft); }
+.hist-pick-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hist-pick-top b { font-weight: 600; overflow-wrap: anywhere; }
+.hist-pick .when { margin-top: 4px; }
+.hist-pick .hint { margin: 8px 0 0; }
+.hist-since { margin: 10px 24px 20px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.history .pad .code { font-size: 12.5px; }
+.hist-pick .when { white-space: normal; }
+
 </style>
 </head>
 <body class="mode-story">
 <div id="app"></div>
-<script id="view-data" type="application/json">{"project":"shop-search","generatedAt":1796795640000,"current":6,"nodes":[{"id":1,"parent":null,"name":"Redis cache","summary":"Cache search results in Redis for 10 minutes","details":"Key: query + filters\nInvalidate on product update","status":"failed","reason":"The school server blocks the Redis port","borrowedFrom":[],"files":["api/search.js","api/cache.js","docker-compose.yml"],"checkpoints":{"start":{"commit":"4f1c2a9e","branch":"main","at":1796789820000},"end":{"commit":"9b07d3e1","branch":"main","at":1796792040000}},"history":[{"at":1796789460000,"event":"proposed","note":""},{"at":1796789820000,"event":"chosen","note":""},{"at":1796792040000,"event":"failed","note":"The school server blocks the Redis port"}],"createdAt":1796789460000},{"id":2,"parent":null,"name":"Postgres full-text index","summary":"GIN index on name and description","details":"to_tsvector on name || description","status":"tried","reason":"Faster, but long queries still take 1.2 s","borrowedFrom":[],"files":["db/migrations/004_search_index.sql","api/search.js"],"checkpoints":{"start":{"commit":"9b07d3e1","branch":"main","at":1796792040000},"end":{"commit":"c3d58f20","branch":"main","at":1796793840000}},"history":[{"at":1796789580000,"event":"proposed","note":""},{"at":1796792040000,"event":"chosen","note":"came from #1 Redis cache"},{"at":1796793840000,"event":"tried","note":"Faster, but long queries still take 1.2 s"}],"createdAt":1796789580000},{"id":3,"parent":null,"name":"Elasticsearch","summary":"Separate search service","details":"","status":"dropped","reason":"Too heavy to run for a small shop","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796789640000,"event":"proposed","note":""},{"at":1796791500000,"event":"dropped","note":"Too heavy to run for a small shop"}],"createdAt":1796789640000},{"id":4,"parent":1,"name":"Redis with 5 min TTL","summary":"Shorter expiry so prices stay fresh","details":"","status":"dropped","reason":"Needs Redis too","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796790900000,"event":"proposed","note":"variation of #1 Redis cache"},{"at":1796791260000,"event":"note","note":"Same Redis server needed as the parent plan"},{"at":1796792040000,"event":"dropped","note":"Needs Redis too"}],"createdAt":1796790900000},{"id":5,"parent":null,"name":"In-memory LRU cache","summary":"Keep the last 500 searches in memory","details":"lru-cache, max 500, ttl 5 min\nKey design borrowed from the Redis plan","status":"tried","reason":"Works; first searches after a restart were slow","borrowedFrom":[1],"files":["api/search.js","api/lru.js","test/search.test.js"],"checkpoints":{"start":{"commit":"c3d58f20","branch":"main","at":1796793840000},"end":{"commit":"e81a44b7","branch":"main","at":1796794860000}},"history":[{"at":1796793540000,"event":"proposed","note":""},{"at":1796793840000,"event":"chosen","note":"came from #2 Postgres full-text index"},{"at":1796794860000,"event":"tried","note":"Works; first searches after a restart were slow"}],"createdAt":1796793540000},{"id":6,"parent":5,"name":"LRU plus warm-up on start","summary":"Fill the cache with the 50 most common searches at boot","details":"","status":"chosen","reason":null,"borrowedFrom":[],"files":["api/lru.js","scripts/top-searches.js"],"checkpoints":{"start":{"commit":"e81a44b7","branch":"main","at":1796794860000},"end":null},"history":[{"at":1796794680000,"event":"proposed","note":"variation of #5 In-memory LRU cache"},{"at":1796794860000,"event":"chosen","note":"came from #5 In-memory LRU cache"},{"at":1796795520000,"event":"note","note":"Search now 40 ms on average, all tests pass"}],"createdAt":1796794680000}],"events":[{"id":null,"event":"user-note","note":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"noteId":1},{"id":1,"event":"proposed","note":"","at":1796789460000},{"id":2,"event":"proposed","note":"","at":1796789580000},{"id":3,"event":"proposed","note":"","at":1796789640000},{"id":1,"event":"chosen","note":"","at":1796789820000},{"id":4,"event":"proposed","note":"variation of #1 Redis cache","at":1796790900000},{"id":4,"event":"note","note":"Same Redis server needed as the parent plan","at":1796791260000},{"id":3,"event":"dropped","note":"Too heavy to run for a small shop","at":1796791500000},{"id":1,"event":"user-note","note":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"noteId":2},{"id":1,"event":"failed","note":"The school server blocks the Redis port","at":1796792040000},{"id":2,"event":"chosen","note":"came from #1 Redis cache","at":1796792040000},{"id":4,"event":"dropped","note":"Needs Redis too","at":1796792040000},{"id":5,"event":"proposed","note":"","at":1796793540000},{"id":2,"event":"tried","note":"Faster, but long queries still take 1.2 s","at":1796793840000},{"id":5,"event":"chosen","note":"came from #2 Postgres full-text index","at":1796793840000},{"id":6,"event":"proposed","note":"variation of #5 In-memory LRU cache","at":1796794680000},{"id":5,"event":"tried","note":"Works; first searches after a restart were slow","at":1796794860000},{"id":6,"event":"chosen","note":"came from #5 In-memory LRU cache","at":1796794860000},{"id":6,"event":"note","note":"Search now 40 ms on average, all tests pass","at":1796795520000},{"id":6,"event":"user-note","note":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"noteId":3}],"notes":[{"id":1,"plan":null,"text":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"editedAt":null},{"id":2,"plan":1,"text":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"editedAt":null},{"id":3,"plan":6,"text":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"editedAt":null}],"files":{"session":{"updatedAt":1796795640000},"rows":[{"path":"api/search.js","status":"current","seen":"the whole file","size":4210},{"path":"api/lru.js","status":"current","seen":"the whole file","size":1890},{"path":"scripts/top-searches.js","status":"stale","seen":"the whole file","size":760},{"path":"db/schema.sql","status":"outside-range","seen":"lines 1-80","size":9300},{"path":"api/cache.js","status":"deleted","seen":"the whole file","size":1220},{"path":"README.md","status":"current","seen":"lines 1-40","size":3100}]}}</script>
+<script id="view-data" type="application/json">{"project":"shop-search","generatedAt":1796795640000,"current":6,"nodes":[{"id":1,"parent":null,"name":"Redis cache","summary":"Cache search results in Redis for 10 minutes","details":"Key: query + filters\nInvalidate on product update","status":"failed","reason":"The school server blocks the Redis port","borrowedFrom":[],"files":["api/search.js","api/cache.js","docker-compose.yml"],"checkpoints":{"start":{"commit":"4f1c2a9e","branch":"main","at":1796789820000},"end":{"commit":"9b07d3e1","branch":"main","at":1796792040000}},"history":[{"at":1796789460000,"event":"proposed","note":""},{"at":1796789820000,"event":"chosen","note":""},{"at":1796792040000,"event":"failed","note":"The school server blocks the Redis port"}],"createdAt":1796789460000},{"id":2,"parent":null,"name":"Postgres full-text index","summary":"GIN index on name and description","details":"to_tsvector on name || description","status":"tried","reason":"Faster, but long queries still take 1.2 s","borrowedFrom":[],"files":["db/migrations/004_search_index.sql","api/search.js"],"checkpoints":{"start":{"commit":"9b07d3e1","branch":"main","at":1796792040000},"end":{"commit":"c3d58f20","branch":"main","at":1796793840000}},"history":[{"at":1796789580000,"event":"proposed","note":""},{"at":1796792040000,"event":"chosen","note":"came from #1 Redis cache"},{"at":1796793840000,"event":"tried","note":"Faster, but long queries still take 1.2 s"}],"createdAt":1796789580000},{"id":3,"parent":null,"name":"Elasticsearch","summary":"Separate search service","details":"","status":"dropped","reason":"Too heavy to run for a small shop","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796789640000,"event":"proposed","note":""},{"at":1796791500000,"event":"dropped","note":"Too heavy to run for a small shop"}],"createdAt":1796789640000},{"id":4,"parent":1,"name":"Redis with 5 min TTL","summary":"Shorter expiry so prices stay fresh","details":"","status":"dropped","reason":"Needs Redis too","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796790900000,"event":"proposed","note":"variation of #1 Redis cache"},{"at":1796791260000,"event":"note","note":"Same Redis server needed as the parent plan"},{"at":1796792040000,"event":"dropped","note":"Needs Redis too"}],"createdAt":1796790900000},{"id":5,"parent":null,"name":"In-memory LRU cache","summary":"Keep the last 500 searches in memory","details":"lru-cache, max 500, ttl 5 min\nKey design borrowed from the Redis plan","status":"tried","reason":"Works; first searches after a restart were slow","borrowedFrom":[1],"files":["api/search.js","api/lru.js","test/search.test.js"],"checkpoints":{"start":{"commit":"c3d58f20","branch":"main","at":1796793840000},"end":{"commit":"e81a44b7","branch":"main","at":1796794860000}},"history":[{"at":1796793540000,"event":"proposed","note":""},{"at":1796793840000,"event":"chosen","note":"came from #2 Postgres full-text index"},{"at":1796794860000,"event":"tried","note":"Works; first searches after a restart were slow"}],"createdAt":1796793540000},{"id":6,"parent":5,"name":"LRU plus warm-up on start","summary":"Fill the cache with the 50 most common searches at boot","details":"","status":"chosen","reason":null,"borrowedFrom":[],"files":["api/lru.js","scripts/top-searches.js"],"checkpoints":{"start":{"commit":"e81a44b7","branch":"main","at":1796794860000},"end":null},"history":[{"at":1796794680000,"event":"proposed","note":"variation of #5 In-memory LRU cache"},{"at":1796794860000,"event":"chosen","note":"came from #5 In-memory LRU cache"},{"at":1796795520000,"event":"note","note":"Search now 40 ms on average, all tests pass"}],"createdAt":1796794680000}],"events":[{"id":null,"event":"user-note","note":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"noteId":1},{"id":1,"event":"proposed","note":"","at":1796789460000},{"id":2,"event":"proposed","note":"","at":1796789580000},{"id":3,"event":"proposed","note":"","at":1796789640000},{"id":1,"event":"chosen","note":"","at":1796789820000},{"id":4,"event":"proposed","note":"variation of #1 Redis cache","at":1796790900000},{"id":4,"event":"note","note":"Same Redis server needed as the parent plan","at":1796791260000},{"id":3,"event":"dropped","note":"Too heavy to run for a small shop","at":1796791500000},{"id":1,"event":"user-note","note":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"noteId":2},{"id":1,"event":"failed","note":"The school server blocks the Redis port","at":1796792040000},{"id":2,"event":"chosen","note":"came from #1 Redis cache","at":1796792040000},{"id":4,"event":"dropped","note":"Needs Redis too","at":1796792040000},{"id":5,"event":"proposed","note":"","at":1796793540000},{"id":2,"event":"tried","note":"Faster, but long queries still take 1.2 s","at":1796793840000},{"id":5,"event":"chosen","note":"came from #2 Postgres full-text index","at":1796793840000},{"id":6,"event":"proposed","note":"variation of #5 In-memory LRU cache","at":1796794680000},{"id":5,"event":"tried","note":"Works; first searches after a restart were slow","at":1796794860000},{"id":6,"event":"chosen","note":"came from #5 In-memory LRU cache","at":1796794860000},{"id":6,"event":"note","note":"Search now 40 ms on average, all tests pass","at":1796795520000},{"id":6,"event":"user-note","note":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"noteId":3}],"notes":[{"id":1,"plan":null,"text":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"editedAt":null},{"id":2,"plan":1,"text":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"editedAt":null},{"id":3,"plan":6,"text":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"editedAt":null}],"files":{"session":{"updatedAt":1796795640000},"rows":[{"path":"api/search.js","status":"current","seen":"the whole file","size":4210},{"path":"api/lru.js","status":"current","seen":"the whole file","size":1890},{"path":"scripts/top-searches.js","status":"stale","seen":"the whole file","size":760},{"path":"db/schema.sql","status":"outside-range","seen":"lines 1-80","size":9300},{"path":"api/cache.js","status":"deleted","seen":"the whole file","size":1220},{"path":"README.md","status":"current","seen":"lines 1-40","size":3100}]},"history":{"startedAt":1796789400000,"files":84,"checkpoint":{"commit":"4f1c2a9e","branch":"main"},"summary":{"title":"Shop search","goal":"A small online shop for hand-made cards. Search should feel instant: under 100 ms before the demo on Friday.","done":["Product list and detail pages","Cart and checkout with test payments","Search with price and category filters"],"decisions":["Postgres stays the only database (school server)","No paid services"],"inProgress":["Making product search fast"],"next":["Speed up search to under 100 ms","Add search suggestions","Deploy to the school server"],"sources":["HANDOVER.md","README.md"]},"commits":[{"sha":"0b7a6c55","at":1796011800000,"subject":"Project setup: Express, Postgres, tests","files":14,"ins":610,"del":0,"before":true},{"sha":"5f3d2e10","at":1796055000000,"subject":"Product list and detail pages","files":9,"ins":520,"del":0,"before":true},{"sha":"91c4aa08","at":1796253720000,"subject":"Cart stored in the session","files":5,"ins":190,"del":8,"before":true},{"sha":"e05b7f26","at":1796443800000,"subject":"Checkout with test payments","files":7,"ins":410,"del":35,"before":true},{"sha":"2ac9d713","at":1796590680000,"subject":"Basic product search with LIKE","files":3,"ins":64,"del":3,"before":true},{"sha":"b81f0c44","at":1796694360000,"subject":"Product filters: price and category","files":4,"ins":140,"del":22,"before":true},{"sha":"4f1c2a9e","at":1796772120000,"subject":"Search endpoint returns paged results","files":3,"ins":88,"del":12,"before":true},{"sha":"7d2e91ab","at":1796790264000,"subject":"Add search index migration","files":2,"ins":31,"del":4,"before":false}],"since":null}}</script>
 <script>
 window.VIEW_MODE = "story";
 window.VIEW_TOKEN = null;
@@ -423,6 +464,7 @@ window.VIEW_TOKEN = null;
   var confirmDel = null; // id of the note waiting for "Delete?"
   var noteError = '';
   var busy = false;
+  var histPick = null;   // short id of the commit picked in the history bar
   var helpOpen = true;
   try { helpOpen = window.localStorage.getItem('stale-context-help') !== 'hidden'; } catch (e) { /* storage off */ }
   // Light or dark: your choice is remembered; until you pick, it follows the computer.
@@ -472,6 +514,7 @@ window.VIEW_TOKEN = null;
     sun: 'M8 4.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zM7.3 0h1.4v2.4H7.3zm0 13.6h1.4V16H7.3zM0 7.3h2.4v1.4H0zm13.6 0H16v1.4h-2.4zM2 3l1-1 1.7 1.7-1 1zm9.3 9.3 1-1L14 13l-1 1zM2 13l1.7-1.7 1 1L3 14zm9.3-9.3L13 2l1 1-1.7 1.7z',
     moon: 'M6.4 1.2a6.9 6.9 0 1 0 8.4 8.4A5.6 5.6 0 0 1 6.4 1.2z',
     arrow: 'M8.6 3.4 13.2 8l-4.6 4.6-1-1L10.5 8.7H2.8V7.3h7.7L7.6 4.4z',
+    flag: 'M3 1h1.5v14H3zM5.5 2h8l-2 3 2 3h-8z',
     help: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm.9 11.2H7.1v-1.7h1.8zm1.6-5.6c-.3.5-.8.9-1.3 1.2-.4.3-.5.5-.5 1v.3H7.1v-.4c0-.8.3-1.3 1-1.8.5-.3.8-.6.8-1.1 0-.5-.4-.8-.9-.8-.6 0-1 .4-1 1H5.2C5.3 3.9 6.4 3 8 3c1.6 0 2.8.9 2.8 2.3 0 .5-.1.9-.3 1.3z',
   };
 
@@ -814,6 +857,7 @@ window.VIEW_TOKEN = null;
       ['Reading the tree', 'Each card is one approach. A line down means "built on top of". A dashed blue arrow means "borrowed an idea from". The colour shows how it went.'],
       ['Click a card', 'See why the agent picked it or moved on, which files it changed, and add your own notes.'],
       ['Replay', 'Press play or drag the slider under the tree to watch the plans grow step by step. The end button brings you back to now.'],
+      ['Before tracking', 'The history bar shows how the project got here: its goal, what was done and the git commits before stale-context started watching.'],
     ];
     return el('section', { cls: 'help panel' }, [
       el('div', { cls: 'help-title' }, [el('h2', { text: 'New here? A quick guide' })]),
@@ -875,6 +919,96 @@ window.VIEW_TOKEN = null;
       tile('note', 'amber', 'Your notes', String(data.notes.length), data.notes.length ? 'Saved with the plan tree' : (CAN_EDIT ? 'Add one on any approach' : 'None in this copy')),
     ]);
     return el('div', { cls: 'overview' }, [hero, tiles]);
+  }
+
+
+  // ----- the history bar: how the project got here before tracking began -----
+  function listCard(ic, tone, title, items, empty, more) {
+    var body = items.length
+      ? el('ul', { cls: 'hist-list' }, items.slice(0, 4).map(function (t) { return el('li', { text: t }); }))
+      : el('p', { cls: 'muted', text: empty });
+    return el('div', { cls: 'hist-card' }, [
+      el('div', { cls: 'hist-card-head' }, [el('span', { cls: 'stat-icon small ' + tone }, [icon(ic)]), el('b', { text: title }),
+        items.length > 4 ? el('span', { cls: 'count', text: '+' + (items.length - 4) + ' more' }) : null]),
+      body,
+      more || null,
+    ]);
+  }
+  function drawHistory() {
+    var h = data.history;
+    var box = el('section', { cls: 'panel history', id: 'before' }, [
+      el('div', { cls: 'panel-head' }, [
+        el('div', {}, [el('div', { cls: 'eyebrow', text: 'Before tracking' }), el('h2', { text: 'How the project got here' })]),
+        h && h.startedAt ? el('span', { cls: 'count', text: 'Tracking started ' + fmt(h.startedAt) }) : null,
+      ]),
+    ]);
+    if (!h) {
+      box.appendChild(el('div', { cls: 'pad' }, [
+        el('p', { cls: 'muted', text: 'No history yet. If this project was started before stale-context, its earlier work can show here.' }),
+        el('p', { cls: 'muted' }, ['In Claude Code, type ', el('span', { cls: 'code', text: '/stale-context catchup' }),
+          ' to read the git history, README and TODO. No HANDOVER.md? ', el('span', { cls: 'code', text: '/stale-context handover' }), ' writes one first.']),
+      ]));
+      return box;
+    }
+    var s = h.summary;
+    var src = s.sources.length ? 'From ' + s.sources.join(', ') + (h.commits.length ? ' and the git history.' : '.') : (h.commits.length ? 'From the git history.' : '');
+    box.appendChild(hintBar('What happened before stale-context started watching. ' + src));
+    var ahead = s.inProgress.map(function (t) { return 'Now: ' + t; }).concat(s.next);
+    var goal = el('div', { cls: 'hist-card goal' }, [
+      el('div', { cls: 'hist-card-head' }, [el('span', { cls: 'stat-icon small peach' }, [icon('flag')]), el('b', { text: s.title || 'Goal' })]),
+      el('p', { cls: s.goal ? '' : 'muted', text: s.goal || 'No goal written down yet. Add one to HANDOVER.md or README.md.' }),
+      s.decisions.length ? el('p', { cls: 'hist-dec', text: plural(s.decisions.length, 'decision', 'decisions') + ' recorded: ' + clip(s.decisions[0], 120) }) : null,
+    ]);
+    box.appendChild(el('div', { cls: 'hist-cards' }, [
+      goal,
+      listCard('check', 'sage', 'Done before tracking', s.done, h.commits.some(function (c) { return c.before; }) ? 'See the commits below.' : 'Nothing written down yet.'),
+      listCard('arrow', 'sand', 'In progress and next', ahead, 'Nothing written down yet.'),
+    ]));
+
+    // Commits, oldest to newest, with a marker where tracking started.
+    if (h.commits.length) {
+      var before = h.commits.filter(function (c) { return c.before; });
+      var pickC = null;
+      h.commits.forEach(function (c) { if (c.sha === histPick) pickC = c; });
+      if (!pickC) pickC = before.length ? before[before.length - 1] : h.commits[h.commits.length - 1];
+      var strip = el('div', { cls: 'hist-strip', role: 'list' });
+      var marked = false;
+      var marker = function () {
+        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as ' + h.checkpoint.commit + ')' : '') }, [
+          el('span', { cls: 'hist-flag' }, [icon('flag')]), el('span', { text: 'Tracking started here' })]);
+      };
+      h.commits.forEach(function (c) {
+        if (!c.before && !marked) { strip.appendChild(marker()); marked = true; }
+        strip.appendChild(el('button', {
+          cls: 'hist-dot' + (c.before ? '' : ' after') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
+          title: c.sha + '  ' + c.subject, 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
+          onclick: function () { histPick = c.sha; render(); },
+        }));
+      });
+      if (!marked) strip.appendChild(marker());
+      var stat = [];
+      if (pickC.files) stat.push(plural(pickC.files, 'file', 'files') + ' changed');
+      if (pickC.ins || pickC.del) stat.push('+' + pickC.ins + ' / -' + pickC.del + ' lines');
+      box.appendChild(el('div', { cls: 'hist-commits' }, [
+        el('div', { cls: 'hist-commits-head' }, [el('h3', { text: 'Commits' }),
+          el('span', { cls: 'count', text: plural(before.length, 'before tracking', 'before tracking') + (h.commits.length > before.length ? ', ' + (h.commits.length - before.length) + ' since' : '') })]),
+        el('div', { cls: 'scroll-x' }, [strip]),
+        el('div', { cls: 'hist-pick' }, [
+          el('div', { cls: 'hist-pick-top' }, [el('span', { cls: 'code', text: pickC.sha }), el('b', { text: pickC.subject || '(no message)' })]),
+          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.before ? '' : ' · after tracking started') }),
+          hint('To bring the code back to this point, ask your agent: "go back to commit ' + pickC.sha + '". It shows what would change and asks you first. Your current files are saved, so it can be undone.'),
+        ]),
+      ]));
+    } else if (h.checkpoint) {
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as ' + h.checkpoint.commit + '.' }));
+    }
+    if (h.since) {
+      var line = h.since.count
+        ? plural(h.since.count, 'file has', 'files have') + ' changed since tracking started (' + h.since.changed + ' edited, ' + h.since.added + ' new, ' + h.since.removed + ' removed)' + (h.since.list.length ? ': ' + h.since.list.slice(0, 4).map(function (x) { return x.path; }).join(', ') + (h.since.count > 4 ? ', ...' : '') : '')
+        : 'No files have changed since tracking started.';
+      box.appendChild(el('p', { cls: 'hist-since', text: line }));
+    }
+    return box;
   }
 
   // ----- the inspector on the right -----
@@ -1092,6 +1226,7 @@ window.VIEW_TOKEN = null;
         pageHead(),
         helpCard(),
         overview(st),
+        drawHistory(),
         el('div', { cls: 'layout' }, [treePanel, drawPanel(st)]),
         el('div', { cls: 'lower' }, [drawNotes(), drawTimeline()]),
         el('div', { cls: 'lower one' }, [drawFiles()]),
@@ -1113,7 +1248,7 @@ window.VIEW_TOKEN = null;
   function setData(d) {
     data = d;
     if (!data.notes) data.notes = [];
-    lastJson = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+    lastJson = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes, d.history]);
     if (atEnd && !playing) step = data.events.length;
     else step = Math.min(step, data.events.length);
     if (editing != null && !data.notes.some(function (x) { return x.id === editing; })) editing = null;
@@ -1125,7 +1260,7 @@ window.VIEW_TOKEN = null;
       return r.json();
     }).then(function (d) {
       if (!d.notes) d.notes = [];
-      var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes]);
+      var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes, d.history]);
       if (!live) { live = true; render(); }
       if (key === lastJson) return;
       setData(d);
@@ -1137,7 +1272,7 @@ window.VIEW_TOKEN = null;
 
   render();
   if (MODE === 'live') {
-    lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes]);
+    lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes, data.history]);
     setInterval(poll, 2000);
   }
 })();

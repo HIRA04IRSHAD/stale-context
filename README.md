@@ -7,6 +7,8 @@ stale-context is a small add-on for [Claude Code](https://claude.com/claude-code
 1. **Stale files.** The agent reads a file, then the file changes: its own edit, a formatter, `git checkout`, a script, or you typing in your editor. The agent keeps reasoning from the old copy in its context, makes edits that no longer fit, or re-reads whole files to be safe. stale-context remembers what the agent read, notices when any of it changes, and hands the agent a short note of just what changed.
 2. **Lost plans.** You try one approach, drop it, try another, then go back to the first. The agent mixes up details from the two, forgets why the first was set aside, or suggests the failed idea again after a summary. stale-context keeps a **plan tree** outside the conversation: every approach, which one is in use, why the others were left, and a saved copy of the code at each switch.
 
+It also works on a project that is **already halfway**: setup records where tracking started and reads the git history plus any HANDOVER.md, README or TODO into a history of what came before, and it can write a HANDOVER.md that any other agent (Cursor, Codex and so on) can pick up.
+
 You can watch all of it in the **plan viewer**, a single page on your own computer, and add your own notes that the agent will read too.
 
 Plain Node.js, no dependencies, nothing sent over the internet. MIT licensed.
@@ -22,6 +24,7 @@ A visual walkthrough is in [docs/explainer.html](docs/explainer.html) (open it i
 - [Setup (5 minutes)](#setup-5-minutes)
 - [The /stale-context slash command](#the-stale-context-slash-command)
 - [Tracking your next project](#tracking-your-next-project)
+- [Adding it to a project that is already halfway](#adding-it-to-a-project-that-is-already-halfway)
 - [What it does: stale files](#what-it-does-stale-files)
 - [What it does: the plan tree](#what-it-does-the-plan-tree)
 - [The plan viewer](#the-plan-viewer)
@@ -45,6 +48,8 @@ A visual walkthrough is in [docs/explainer.html](docs/explainer.html) (open it i
 | After a summary or `/clear`, the agent suggests the approach that already failed | The current plan and the failed ones are put back in front of it |
 | "Go back to the first idea" brings back half of the second one too | The agent is shown exactly the first plan, why it was left, and which files changed since |
 | You lose track of what was tried in a long session | The plan viewer draws the whole tree and can replay it step by step |
+| You add it to a project that is already half done and it starts empty | It reads the git history, README, TODO and HANDOVER.md, so the agent and the viewer know what came before |
+| You switch to another agent and have to explain everything again | HANDOVER.md says where things stand, in plain markdown any agent can read, and is refreshed after every session |
 
 It also counts what it saved you: notes sent, full re-reads avoided, edits stopped and an estimate of tokens saved.
 
@@ -112,10 +117,12 @@ node "D:\tools\stale-context\bin\stale-context.js" setup
 
 This changes two files in the project and keeps everything else in them:
 
-- `.claude/settings.json`: adds the four hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`). Hooks you already have stay as they are.
+- `.claude/settings.json`: adds the five hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`). Hooks you already have stay as they are.
 - `.mcp.json`: adds the `stale-context` MCP server, which gives the agent the `stale_*` and `plan_*` tools.
 
 A backup of each file's old version is kept next to it as `.bak` the first time. Running `setup` again changes nothing. If a file is not valid JSON, setup stops and changes nothing.
+
+Setup then **catches up** on the project: it notes where tracking starts and reads what came before (see [Adding it to a project that is already halfway](#adding-it-to-a-project-that-is-already-halfway)). This writes nothing in your project.
 
 ### 4. Restart Claude Code
 
@@ -130,7 +137,10 @@ After `install-skill`, type `/stale-context` in Claude Code, with or without a w
 | Type | What happens |
 |---|---|
 | `/stale-context` | A short summary: files read and whether they changed, and the plan tree |
-| `/stale-context setup` | Turns it on in this project (step 3 above) |
+| `/stale-context setup` | Turns it on in this project (step 3 above) and catches up on its history |
+| `/stale-context catchup` | Reads the git history, HANDOVER.md, README and TODO into the project history again |
+| `/stale-context history` | What was done before tracking started, what is in progress and what is next |
+| `/stale-context handover` | Writes HANDOVER.md if there is none (the agent then fills it in), or refreshes it |
 | `/stale-context view` | Starts the plan viewer and gives you the link |
 | `/stale-context plans` | Shows the plan tree |
 | `/stale-context plan Redis cache` | Shows one approach in full (name or number) |
@@ -155,6 +165,38 @@ If your Claude Code version does not show skills, run `install-skill --as-comman
 
 Each project folder gets its own plan tree, so several projects never mix.
 
+## Adding it to a project that is already halfway
+
+A plan tree starts empty, but your project may not be. So stale-context catches up on what came before, in two steps:
+
+1. **A starting point.** At setup (or the first session start), it takes a snapshot of every project file: name, size, time and a hash. In a git repo it also saves the code as it is as a commit under `refs/stale-context/tracking-start`. Your branch, HEAD, staged changes and files are not touched. From then on it can tell you which files changed since tracking started, and the agent can bring the code back to that point.
+2. **A history.** It reads the last 60 git commits and the project's own notes: `HANDOVER.md` (or `docs/HANDOVER.md`), `README.md` and `TODO.md`. From them it takes the goal, what is done, decisions, what is in progress and what is next. Ticked `- [x]` items count as done, open `- [ ]` items as next.
+
+The agent gets a short summary of this history at the start of every session ("this project was already under way ... build on this rather than redoing it"), and the `plan_history` tool for more. The plan viewer shows it in a **history bar** above the plan tree: the goal, done, in progress and next, then the commits as dots on a line with a **Tracking started here** marker. Click a commit to see it; to bring the code back to it, ask the agent "go back to commit abc1234" (it shows a preview first and can be undone, like any restore).
+
+Run `/stale-context catchup` again any time, for example after you write a HANDOVER.md. It rereads everything and keeps the starting point.
+
+### HANDOVER.md
+
+If the project has no handover notes, run `/stale-context handover`. It writes `HANDOVER.md` from what it can find (README, TODO, commits, the plan tree), and the agent then rewrites its sections in plain words:
+
+```markdown
+# Handover: Card shop
+
+## Goal
+## Done so far
+## Decisions
+## In progress
+## Next steps
+
+<!-- stale-context:auto:start -->
+## Kept up to date by stale-context
+### Current approach / Approaches already tried / Notes / Recent commits / Files changed since tracking started
+<!-- stale-context:auto:end -->
+```
+
+It is ordinary markdown with no tool-specific parts, so Cursor, Codex, another Claude or a person can read it and carry on. Edit the sections above the marked block freely. **At the end of every Claude Code session**, the `SessionEnd` hook rewrites only the marked block, so it always shows the current approach, what was tried and why it was left, your notes, recent commits and changed files. The file is only rewritten when something in it actually changed. To also have a missing HANDOVER.md written by itself at the end of a session, set `"handover": "create"`; `"off"` stops the refresh.
+
 ## What it does: stale files
 
 - **Change notes.** After every tool call (Bash above all) and before each of your prompts, it checks the files the agent read. A changed file gets a compact diff with line numbers. A small file is sent whole when that is shorter.
@@ -177,7 +219,7 @@ Claude Code already refuses an Edit on a file that changed since it was read, an
 - **Code checkpoints.** When a plan starts, and again when it is left, the code is saved as a git commit under `refs/stale-context/` (untracked files included, ignored files skipped). This never touches your branch, HEAD, staged changes or working files.
 - **Restoring code is explicit.** `plan_restore` first shows which files would change and changes nothing. With `confirm: true` it saves your current files as a safety checkpoint, then rewrites the working files. Files git ignores are never overwritten: one in the way is moved to `.git/stale-context-backup/`. `undo: true` reverses the last restore.
 - **Hooks keep it in view.** At session start, and after a summary or `/clear`, the current plan, the failed ones and your notes are put back in front of the agent. When your message sounds like going back, the tree is shown. When you talk about options, the agent is reminded to log them (at most every 5 prompts). Every file the agent edits is logged against the current plan.
-- **Agent tools:** `plan_add`, `plan_choose`, `plan_update`, `plan_tree`, `plan_show`, `plan_restore`.
+- **Agent tools:** `plan_add`, `plan_choose`, `plan_update`, `plan_tree`, `plan_show`, `plan_restore` (also takes `history`: a commit or `start`), `plan_history`, `plan_handover`.
 
 The tree is stored per project in `~/.claude/stale-context/plans/`, so it outlives sessions.
 
@@ -192,6 +234,7 @@ Open the link in your browser. It is one page, no sidebar, and it updates itself
 
 - **Light and Dark.** A switch at the top: a warm cream look, or a deep navy one with bright accents. Your choice is remembered; until you pick, it follows your computer's setting.
 - **Help card.** The first time, a short card explains what you are looking at. Hide it with "Got it"; the Help button brings it back. Short hints under each panel, and hovering a colour or label, explain the rest.
+- **History bar.** How the project got here before tracking started: goal, done, in progress and next, and the git commits on a line up to a **Tracking started here** marker. Click a commit for its details. With no history yet, it says how to get one.
 - **Overview.** A large card shows the approach in use now, with a bar of how the others went, next to four tiles: approaches considered, approaches moved on from, files out of date, and your notes.
 - **Tree.** Each approach is a card coloured by status (green in use now, amber suggested, purple tried, red failed, grey dropped). Lines go down to variations; dashed arrows show borrowed ideas.
 - **Click an approach** for its summary, what it was built on, why it was left, the files changed under it, its code checkpoints, its history and your notes.
@@ -220,6 +263,9 @@ Run as `node <folder>/bin/stale-context.js <command>` from your project folder.
 |---|---|
 | `setup [--global]` | Turn it on for this project, or for all projects |
 | `setup --remove` | Turn it off again (plans and notes are kept) |
+| `catchup` | Note where tracking starts (first time) and read git history, HANDOVER.md, README and TODO |
+| `history` | Show the project history |
+| `handover [--print]` | Write HANDOVER.md if there is none, else refresh its marked block; `--print` only shows a fresh one |
 | `install-skill [--as-command]` | Install the `/stale-context` slash command |
 | `init` | Print the hooks block and MCP command, to set things up by hand |
 | `status` | Files read in the latest session and whether each is current |
@@ -252,6 +298,9 @@ Put any of these in `.stale-context.json` in the project, or in `~/.claude/stale
 | `planTree` | `true` | Plan tree hooks (briefing, reminders, file log) |
 | `planReminderEvery` | `5` | Fewest prompts between two reminders to log approaches |
 | `keepDays` | `7` | Old sessions and stored copies are removed after this |
+| `catchUp` | `true` | At the first session start, note where tracking starts and read the project history |
+| `handover` | `"update"` | At session end: `"update"` refreshes the block in an existing HANDOVER.md, `"create"` also writes one if missing, `"off"` does nothing |
+| `historyCommits` | `60` | Git commits read into the history |
 
 Example `.stale-context.json`:
 
@@ -266,6 +315,7 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 - **Nothing leaves your computer.** stale-context makes no network requests. The viewer loads no web fonts, scripts or images.
 - **The viewer only answers your own computer.** It listens on `127.0.0.1` and refuses requests that name any other host. Apart from saving notes it only answers reads, and saving a note needs a secret key made fresh each time `view` starts, so another website open in your browser cannot add or change notes.
 - **Text is shown as text.** Plan names and notes are never treated as HTML, so something typed in chat cannot run code in the page.
+- **Your files are only written when you ask.** The one file stale-context writes in your project is HANDOVER.md: when you run `handover`, and at session end only if the file already exists (or you set `"handover": "create"`). It changes only the marked block and keeps your line endings.
 - **Your code is safe.** Checkpoints use their own git refs and a temporary index; your branch, HEAD and staged changes are never touched. Restoring code always shows a preview first, needs `confirm: true`, makes a safety checkpoint, never overwrites git-ignored files, and can be undone.
 - **Your settings are safe.** `setup` keeps everything already in your settings files, backs them up once, and refuses to touch a file that is not valid JSON.
 - **Damaged files are kept.** A broken session record or plan file is moved aside as `<name>.broken-<time>`, never written over.
@@ -277,7 +327,7 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 npm test
 ```
 
-91 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
+109 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
 
 By hand: in Claude Code, ask the agent to read a file, change that file in your editor, then send any message. The agent gets a note with the change. `node bin/stale-context.js check` shows the same note from a terminal.
 
@@ -299,6 +349,8 @@ src/tracker.js           what was read, change checks, notes to the agent
 src/diff.js              line diff (Myers) and hunk formatting
 src/store.js             session state, stored copies, locking, cleanup
 src/plans.js             plan tree and your notes
+src/history.js           catch-up: starting snapshot, git history, README/TODO/HANDOVER
+src/handover.js          writing and refreshing HANDOVER.md
 src/checkpoint.js        git checkpoints for plans (own refs, temporary index)
 src/git.js               current branch from .git/HEAD
 src/view.js              plan viewer: local server, live data, story export
@@ -306,6 +358,8 @@ src/viewer/              the viewer page's script and styles
 src/config.js            settings
 scripts/demo.js          live viewer demo with made-up data
 scripts/sample-story.js  rebuilds docs/sample-story.html
+scripts/sample-history.js  made-up project history for the demo and sample
+scripts/test.js          test runner (works the same on Windows)
 docs/explainer.html      visual walkthrough of the whole project
 docs/sample-story.html   an exported story from demo data
 test/                    node:test suites
