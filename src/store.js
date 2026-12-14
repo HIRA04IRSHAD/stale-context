@@ -35,6 +35,11 @@ export function newState(sessionId, cwd) {
     files: {},
     pending: {},
     staleLog: [],
+    // When this session's stale log began. Sessions from before the log
+    // existed get it on their first save with this version.
+    staleLogSince: now,
+    // Web pages read with WebFetch: { url (no query), at, count }.
+    web: [],
     stats: {
       filesReported: 0,
       noteChars: 0,
@@ -74,6 +79,8 @@ export function loadState(sessionId, cwd) {
     if (st && st.version === 1 && st.files && typeof st.files === 'object') {
       st.pending = st.pending || {};
       if (!Array.isArray(st.staleLog)) st.staleLog = [];
+      if (!Number(st.staleLogSince)) st.staleLogSince = null;
+      if (!Array.isArray(st.web)) st.web = [];
       st.stats = { ...newState(sessionId, cwd).stats, ...(st.stats || {}) };
       if (cwd && !st.cwd) st.cwd = cwd;
       return st;
@@ -90,6 +97,7 @@ export function loadState(sessionId, cwd) {
 export function saveState(state) {
   ensureDir(sessionsDir());
   state.updatedAt = Date.now();
+  if (!Number(state.staleLogSince)) state.staleLogSince = state.updatedAt;
   const p = sessionPath(state.sessionId);
   const tmp = `${p}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state));

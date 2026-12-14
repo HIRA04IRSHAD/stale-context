@@ -130,7 +130,7 @@ export function skillText(bin) {
   return `---
 name: stale-context
 description: Use stale-context in this project. Sets it up, catches up on a project that was already under way (git history, HANDOVER.md, README, TODO), writes HANDOVER.md for any agent, shows the plan tree (every approach the agent considered and where things stand), opens the plan viewer in the browser, adds the user's notes, and shows which files changed since they were read. Use when the user types /stale-context or asks about the project history, a handover, the plan tree, the plan viewer, their notes or stale files.
-argument-hint: "[setup | catchup | history | handover | view | plans | plan <name> | note <text> | status | stats | export | off]"
+argument-hint: "[setup | catchup | history | handover | view | plans | plan <name> | rename <plan> <name> | note <text> | status | stats | export | off]"
 ---
 
 # stale-context
@@ -167,15 +167,22 @@ Do what the user asked for in $ARGUMENTS. With no arguments, run \`status\` and
   bottom; stale-context rewrites it at the end of each session. Then run
   \`${run} catchup\` so the history uses it. If the file already existed, it
   only refreshes the marked block; offer to update the sections above it too.
-- **view**: run \`${run} view\` in the background (it keeps running) and give the
-  user the link it prints. The page only answers this computer. To stop it, stop
-  that background command.
+- **view**: the viewer starts by itself with each session (the setting
+  \`viewer\` turns that off). Run \`${run} view --background\` and give the user
+  the link it prints: it starts the viewer if it is not running, or prints the
+  link of the one that is. The page only answers this computer, and it stops
+  by itself after two hours with no visits.
 - **plans**: run \`${run} plans\` and show the tree.
 - **plan <name or number>**: run \`${run} plan <name or number>\` and summarise it.
+- **rename <plan> <new name>**: run \`${run} rename <plan> "<new name>"\`. To
+  correct other text, run \`${run} plan-edit <plan> --summary "<text>"\` (also
+  \`--details\`, \`--reason\` and \`--name\`). It replaces the text, it does not
+  add to it. The user can also press "Correct the text" in the viewer.
 - **note <text>**: run \`${run} note "<text>"\`. For a note on one approach, add
   \`--plan "<name or number>"\` before the text. Use the user's own words.
-- **status**: run \`${run} status\` (files read in this session, whether each is
-  still current, and how many times each went stale and when).
+- **status**: run \`${run} status\` (files read in this session, including
+  files read by shell commands such as cat or grep, whether each is still
+  current, how many times each went stale and when, and web pages read).
 - **stats**: run \`${run} stats\`.
 - **export**: run \`${run} export\` to save the whole story as one HTML file and
   tell the user where it is.
@@ -183,8 +190,9 @@ Do what the user asked for in $ARGUMENTS. With no arguments, run \`status\` and
 
 While working, keep the plan tree current with the plan_* tools if they are
 available: log each approach you consider with plan_add, switch with
-plan_choose, and record why an approach was left. Never repeat an approach the
-tree marks failed or dropped unless the user asks.
+plan_choose, record why an approach was left, and fix wrong text with
+plan_edit. Never repeat an approach the tree marks failed or dropped unless the
+user asks.
 `;
 }
 

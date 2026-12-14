@@ -145,10 +145,13 @@ export function readRange(offset, limit, lines, cfg) {
  * The agent read a file. Returns a change object if parts it had read
  * earlier (and did not just re-read) changed, else null.
  */
-export function recordRead(state, abs, { offset, limit } = {}, cfg) {
+export function recordRead(state, abs, { offset, limit, tail, via } = {}, cfg) {
   const info = readFileInfo(abs, cfg);
   if (!info || info.unreadable) return null;
   const lines = lineCount(info.text);
+  // `tail`: the last N lines (a shell `tail`); `via`: how it was read when
+  // not with the Read tool ('shell' or 'search').
+  if (Number(tail) > 0) { offset = Math.max(1, lines - Number(tail) + 1); limit = Number(tail); }
   const newRange = info.kind === 'text' ? readRange(offset, limit, lines, cfg) : 'all';
   const old = state.files[abs];
   let change = null;
@@ -177,6 +180,7 @@ export function recordRead(state, abs, { offset, limit } = {}, cfg) {
     logStale(state, abs, change || diff || diffAgainst(old, info, cfg), change ? 'warned' : 'reread');
   }
   state.files[abs] = baselineFrom(info, ranges === 'all' ? 'all' : normalizeRanges(ranges, lines), Date.now());
+  if (via === 'shell' || via === 'search') state.files[abs].via = via;
   if (change) {
     state.files[abs].lastReport = { from: old.blob, to: info.hash, at: Date.now() };
     countChange(state, change);
@@ -438,6 +442,7 @@ export function applyChange(state, abs, change, how = 'warned') {
     ranges = normalizeRanges([...mapRanges(rec.ranges, change.ops), ...shown], lines);
   }
   const next = baselineFrom(info, ranges, Date.now());
+  if (rec.via) next.via = rec.via;
   if (rec.blob && next.blob) next.lastReport = { from: rec.blob, to: next.blob, at: Date.now() };
   state.files[abs] = next;
 }
@@ -610,7 +615,8 @@ export function statusReport(state, cfg) {
     const rec = state.files[abs];
     const c = checkFile(state, abs, cfg);
     const status = c ? (c.type === 'modified' ? 'stale' : c.type) : 'current';
-    rows.push({ path: relPath(state, abs), status, seen: rangesText(rec.ranges), size: rec.size });
+    const how = rec.via === 'shell' ? ', by a shell command' : rec.via === 'search' ? ', by a search' : '';
+    rows.push({ path: relPath(state, abs), status, seen: rangesText(rec.ranges) + how, size: rec.size });
   }
   return rows;
 }

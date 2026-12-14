@@ -142,7 +142,8 @@ After `install-skill`, type `/stale-context` in Claude Code, with or without a w
 | `/stale-context catchup` | Reads the git history, HANDOVER.md, README and TODO into the project history again |
 | `/stale-context history` | What was done before tracking started, what is in progress and what is next |
 | `/stale-context handover` | Writes HANDOVER.md if there is none (the agent then fills it in), or refreshes it |
-| `/stale-context view` | Starts the plan viewer and gives you the link |
+| `/stale-context view` | Gives you the plan viewer's link (it starts by itself with each session) |
+| `/stale-context rename 3 Queue with retries` | Corrects an approach's name (or ask in words to fix its summary or why it was left) |
 | `/stale-context plans` | Shows the plan tree |
 | `/stale-context plan Redis cache` | Shows one approach in full (name or number) |
 | `/stale-context note Demo is on Friday` | Saves your note on the project |
@@ -161,7 +162,7 @@ If your Claude Code version does not show skills, run `install-skill --as-comman
 2. Write a first note with the goal: `/stale-context note Goal: login page working by Monday`.
 3. Work as usual. When you and the agent discuss options ("we could use Redis, or Postgres full-text"), the agent logs each as an approach. It is reminded to do this when your messages talk about options.
 4. When something fails, say so ("that didn't work, go back to the Postgres idea"). The agent marks the old plan failed with the reason and gets a briefing on the one it is going back to.
-5. Run `/stale-context view` any time to see where things stand, replay how you got there, and add notes.
+5. The viewer starts by itself and Claude Code shows its link; `/stale-context view` gives it again. Use it any time to see where things stand, replay how you got there, and add notes.
 6. At the end, `/stale-context export` gives you one HTML file of the whole story, good for a report or to show someone.
 
 Each project folder gets its own plan tree, so several projects never mix.
@@ -206,8 +207,10 @@ It is ordinary markdown with no tool-specific parts, so Cursor, Codex, another C
 - **Partial reads.** If the agent read only some lines and the change is elsewhere, it gets one line saying what it saw is still right.
 - **Deletes, renames, moves, branch switches.** A deleted file is reported as deleted. A file that turns up elsewhere with the same content is reported as moved, and tracking follows it. A git branch switch is named in the note.
 - **Size cap.** Each file's diff is cut at 40 lines and the whole note at 6000 characters, with a pointer to `stale_diff` for the rest.
+- **Shell reads count too.** A file the agent sees through a shell command is watched like one it opened with Read: `cat`, `head`, `tail`, `nl`, `less`, `grep`, `rg` in Bash, and `Get-Content` (`gc`, `type`) and `Select-String` in PowerShell, plus the Grep tool on a single file. `head -n 20` counts as lines 1 to 20, `tail -n 5` as the last five. Only output that reached the agent counts: a command whose output goes to a file or into another command is skipped, and so is anything with `$VARIABLES`, wildcards or command substitution, because the file it names is not certain. Only files inside the project are watched. Turn it off with `"watchShellReads": false`.
+- **Web pages are listed.** Pages the agent reads with WebFetch are listed in `stale_status` and the viewer under "Read from the web", without the part after `?` (it can hold keys). They are a record only: a web page can change without stale-context knowing.
 - **Context resets.** When Claude Code clears or summarizes the conversation, tracking starts over, since the agent no longer holds those files.
-- **Stale log.** Every time a file the agent read changes under it, the time, the kind of change (edited, only spacing, deleted, moved, and lines added and removed) and what happened (the agent was warned, an edit on the old copy was stopped, or the agent re-read the file before a warning went out) are recorded. The record stays after the agent re-reads the file and after a context reset, so you can look back later. `stale_status` and the viewer show, per file, how many times it went stale and when. Each session keeps its latest 500 entries; old sessions go after `keepDays`.
+- **Stale log.** Every time a file the agent read changes under it, the time, the kind of change (edited, only spacing, deleted, moved, and lines added and removed) and what happened (the agent was warned, an edit on the old copy was stopped, or the agent re-read the file before a warning went out) are recorded. The record stays after the agent re-reads the file and after a context reset, so you can look back later. `stale_status` and the viewer show, per file, how many times it went stale and when. Each session keeps its latest 500 entries; old sessions go after `keepDays`. The log knows when it began: a file with no entries shows "Not tracked before" that time, not "never", because anything earlier was not recorded.
 - **Repeat-read blocking (off by default).** With `blockRedundantReads: true`, a re-read of lines that have not changed is stopped once with a note that they are still in context. Asking a second time goes through.
 - **Fast.** Each hook run takes well under 0.1 s with dozens of files tracked, because unchanged files are skipped by size and modified time before any hashing.
 
@@ -218,30 +221,36 @@ Claude Code already refuses an Edit on a file that changed since it was read, an
 - **A tree, not a list.** Each approach is a node. A variation of an approach is its child. An approach can also name others it borrows ideas from.
 - **Statuses:** suggested, in use now, tried, failed, dropped. Every change keeps its reason and time.
 - **Going back** is `plan_choose`. The plan being left is marked failed, dropped or tried, with the reason. The agent is shown the path to the new plan, its details, what happened last time it was used, the files changed under the plan it just left, and everything already set aside.
-- **Code checkpoints.** When a plan starts, and again when it is left, the code is saved as a git commit under `refs/stale-context/` (untracked files included, ignored files skipped). This never touches your branch, HEAD, staged changes or working files.
+- **Code checkpoints.** When a plan starts, and again when it is left, the code is saved as a copy: a git commit kept apart under `refs/stale-context/` (untracked files included, ignored files skipped). It is never a commit on your branch, and making it never touches your branch, HEAD, staged changes or working files. The viewer and the tools call it a saved copy for that reason.
+- **Correcting a plan's text.** If a plan's name, summary, details or the reason it was left are wrong, fix them: "Correct the text" in the viewer, `stale-context plan-edit` or `rename` from a terminal, or ask the agent (it uses `plan_edit`). The new text replaces the old, and the plan's history notes the correction.
 - **Restoring code is explicit.** `plan_restore` first shows which files would change and changes nothing. With `confirm: true` it saves your current files as a safety checkpoint, then rewrites the working files. Files git ignores are never overwritten: one in the way is moved to `.git/stale-context-backup/`. `undo: true` reverses the last restore.
-- **Hooks keep it in view.** At session start, and after a summary or `/clear`, the current plan, the failed ones and your notes are put back in front of the agent. When your message sounds like going back, the tree is shown. When you talk about options, the agent is reminded to log them (at most every 5 prompts). Every file the agent edits is logged against the current plan.
-- **Agent tools:** `plan_add`, `plan_choose`, `plan_update`, `plan_tree`, `plan_show`, `plan_restore` (also takes `history`: a commit or `start`), `plan_history`, `plan_handover`.
+- **Hooks keep it in view.** At session start, and after a summary or `/clear`, the current plan, the failed ones and your notes are put back in front of the agent. When your message sounds like going back, the tree is shown. When you talk about options, the agent is reminded to log them. Each of these shows once, and again only after the plan tree has changed, so the agent is not told the same thing on every message. Every file the agent edits is logged against the current plan.
+- **Agent tools:** `plan_add`, `plan_choose`, `plan_update`, `plan_edit`, `plan_tree`, `plan_show`, `plan_restore` (also takes `history`: a commit or `start`), `plan_history`, `plan_handover`.
 
 The tree is stored per project in `~/.claude/stale-context/plans/`, so it outlives sessions.
 
 ## The plan viewer
 
+**It starts by itself.** When a session starts in a project, the viewer starts in the background (one per project, on this computer only) and Claude Code shows its link, for example `stale-context viewer: http://127.0.0.1:41637/`. The port stays the same for a project, so you can bookmark it. It stops by itself after two hours with nobody looking (`viewerIdleMinutes`), and your next message or session starts it again. Turn this off with `"viewer": "off"`.
+
+To start it by hand:
+
 ```
-node bin/stale-context.js view            # prints a link, e.g. http://127.0.0.1:53817/
+node bin/stale-context.js view --background   # starts it, or shows where it already runs
+node bin/stale-context.js view                # runs it in this terminal until Ctrl+C
 node bin/stale-context.js view --port 4321
 ```
 
 Open the link in your browser. It is one page, no sidebar, and it updates itself every two seconds while the agent works.
 
-- **Light and Dark.** A switch at the top: a warm cream look, or a deep navy one with bright accents. Your choice is remembered; until you pick, it follows your computer's setting.
+- **Light and Dark.** A switch at the top: a warm cream look, or a dark one in near-black and charcoal with cream text and warm gold accents. Your choice is remembered; until you pick, it follows your computer's setting.
 - **Help card.** The first time, a short card explains what you are looking at. Hide it with "Got it"; the Help button brings it back. Short hints under each panel, and hovering a colour or label, explain the rest.
-- **History bar.** How the project got here before tracking started: goal, done, in progress and next, and the git commits on a line up to a **Tracking started here** marker. Click a commit for its details. With no history yet, it says how to get one.
+- **History bar.** How the project got here before tracking started: goal, done, in progress and next, and the git commits on a line up to a **Tracking started here** marker. Click a commit for its details. Only commits made after tracking started count as new: an older commit that a merge brings in later sits with the earlier ones, marked "merged in later". With no history yet, it says how to get one.
 - **Overview.** A large card shows the approach in use now, with a bar of how the others went, next to four tiles: approaches considered, approaches moved on from, files out of date, and your notes.
 - **Tree.** Each approach is a card coloured by status (green in use now, amber suggested, purple tried, red failed, grey dropped). Lines go down to variations; dashed arrows show borrowed ideas.
-- **Click an approach** for its summary, what it was built on, why it was left, the files changed under it, its code checkpoints, its history and your notes.
+- **Click an approach** for its summary, what it was built on, why it was left, the files changed under it, its saved copies of the code, its history and your notes. "Correct the text" lets you fix its name, summary, details or the reason it was left.
 - **Replay.** Drag the slider or press play to watch the tree grow from the first idea to now. A banner tells you when you are looking at an earlier step, with a button back to now. The "How it was built" list tells the same story in sentences.
-- **Files the agent read**, each marked up to date or changed, with a **Went stale** column: how many times the file changed under the agent and when it last did, counted across this project's sessions. Click the count to see each time, what changed and whether the agent was warned. A file that went stale earlier but is not being watched now (deleted, moved, or only read in an earlier session) still shows, marked "not watched now".
+- **Files the agent read**, each marked up to date or changed, with a **Went stale** column: how many times the file changed under the agent and when it last did, counted across this project's sessions. Click the count to see each time, what changed and whether the agent was warned. A file that went stale earlier but is not being watched now (deleted, moved, or only read in an earlier session) still shows, marked "not watched now". The "What it read" column says when a file was read by a shell command or a search, and pages read from the web are listed under the table.
 - **Export story** saves one HTML file with everything built in, notes and the stale log included. It opens anywhere without the tool. Notes cannot be changed in it.
 
 Try it without a project: `node scripts/demo.js` (or `npm run demo`) shows a made-up project, and after 20 seconds a new plan appears by itself. Its data stays in `demo-data/`; press Ctrl+C to stop.
@@ -280,6 +289,9 @@ Run as `node <folder>/bin/stale-context.js <command>` from your project folder.
 | `view [--port N]` | Start the plan viewer |
 | `export [file]` | Save the project story as one HTML file |
 | `note [--plan P] <text>` | Add a note to the project, or to approach P |
+| `plan-edit <plan> [--name N] [--summary S] [--details D] [--reason R]` | Correct an approach's text; each part given replaces the old one |
+| `rename <plan> <new name>` | Rename an approach |
+| `view --background` | Start the viewer in the background, or show where it runs |
 | `hook`, `mcp` | Used by Claude Code itself |
 
 The agent's MCP tools are `stale_status`, `stale_check`, `stale_diff`, `stale_stats`, `stale_forget` and the `plan_*` tools above.
@@ -303,6 +315,10 @@ Put any of these in `.stale-context.json` in the project, or in `~/.claude/stale
 | `catchUp` | `true` | At the first session start, note where tracking starts and read the project history |
 | `handover` | `"update"` | At session end: `"update"` refreshes the block in an existing HANDOVER.md, `"create"` also writes one if missing, `"off"` does nothing |
 | `historyCommits` | `60` | Git commits read into the history |
+| `watchShellReads` | `true` | Watch files read by shell commands and the Grep tool, and list web pages read |
+| `viewer` | `"auto"` | `"auto"` starts the viewer with each session; `"off"` leaves it to `view` |
+| `viewerPort` | `0` | Port for the auto-started viewer; `0` picks one per project that stays the same |
+| `viewerIdleMinutes` | `120` | The auto-started viewer stops after this long with nobody looking |
 
 Example `.stale-context.json`:
 
@@ -314,8 +330,8 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 
 ## Safety and privacy
 
-- **Nothing leaves your computer.** stale-context makes no network requests. The viewer loads no web fonts, scripts or images.
-- **The viewer only answers your own computer.** It listens on `127.0.0.1` and refuses requests that name any other host. Apart from saving notes it only answers reads, and saving a note needs a secret key made fresh each time `view` starts, so another website open in your browser cannot add or change notes.
+- **Nothing leaves your computer.** stale-context makes no network requests. Web page addresses the agent read are stored without the part after `?`. The viewer loads no web fonts, scripts or images.
+- **The viewer only answers your own computer.** It listens on `127.0.0.1` and refuses requests that name any other host. Apart from saving notes and plan text corrections it only answers reads, and saving needs a secret key made fresh each time the viewer starts, so another website open in your browser cannot add or change anything. The auto-started viewer is a small background process that stops by itself; its address is kept in `~/.claude/stale-context/viewers/`.
 - **Text is shown as text.** Plan names and notes are never treated as HTML, so something typed in chat cannot run code in the page.
 - **Your files are only written when you ask.** The one file stale-context writes in your project is HANDOVER.md: when you run `handover`, and at session end only if the file already exists (or you set `"handover": "create"`). It changes only the marked block and keeps your line endings.
 - **Your code is safe.** Checkpoints use their own git refs and a temporary index; your branch, HEAD and staged changes are never touched. Restoring code always shows a preview first, needs `confirm: true`, makes a safety checkpoint, never overwrites git-ignored files, and can be undone.
@@ -329,7 +345,7 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 npm test
 ```
 
-118 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
+132 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
 
 By hand: in Claude Code, ask the agent to read a file, change that file in your editor, then send any message. The agent gets a note with the change. `node bin/stale-context.js check` shows the same note from a terminal.
 
@@ -348,6 +364,7 @@ src/setup.js             setup, remove and install-skill
 src/hook.js              Claude Code hook handler
 src/mcp.js               MCP server (stdio JSON-RPC, no SDK)
 src/tracker.js           what was read, change checks, notes to the agent
+src/shellreads.js        files a shell command showed the agent (cat, head, grep, Get-Content...)
 src/diff.js              line diff (Myers) and hunk formatting
 src/store.js             session state, stored copies, locking, cleanup
 src/plans.js             plan tree and your notes
@@ -356,6 +373,7 @@ src/handover.js          writing and refreshing HANDOVER.md
 src/checkpoint.js        git checkpoints for plans (own refs, temporary index)
 src/git.js               current branch from .git/HEAD
 src/view.js              plan viewer: local server, live data, story export
+src/autoview.js          starting the viewer by itself with each session
 src/viewer/              the viewer page's script and styles
 src/config.js            settings
 scripts/demo.js          live viewer demo with made-up data

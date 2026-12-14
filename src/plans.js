@@ -195,6 +195,46 @@ export function updatePlan(data, ref, { status, reason, note, details, summary }
 }
 
 /**
+ * Correct a plan's own text: its name, summary, details or the reason it was
+ * set aside. Each given field replaces the old text (updatePlan adds to
+ * details instead). Kept in the plan's history as an "edited" event.
+ */
+export function editPlan(data, ref, { name, summary, details, reason } = {}) {
+  const node = mustFind(data, ref);
+  const changed = [];
+  if (name != null) {
+    const clean = String(name).trim();
+    if (!clean) throw new Error('A plan needs a short name.');
+    if (clean.length > 120) throw new Error('Keep the plan name under 120 characters.');
+    if (data.nodes.some((n) => n !== node && n.name.toLowerCase() === clean.toLowerCase())) {
+      throw new Error(`A plan named "${clean}" already exists.`);
+    }
+    if (clean !== node.name) { changed.push(`name (was "${node.name}")`); node.name = clean; }
+  }
+  const text = (v, max, what) => {
+    const t = String(v).trim();
+    if (t.length > max) throw new Error(`Keep the ${what} under ${max} characters.`);
+    return t;
+  };
+  if (summary != null) {
+    const t = text(summary, 2000, 'summary');
+    if (t !== (node.summary || '')) { node.summary = t; changed.push('summary'); }
+  }
+  if (details != null) {
+    const t = text(details, 20000, 'details');
+    if (t !== (node.details || '')) { node.details = t; changed.push('details'); }
+  }
+  if (reason != null) {
+    if (!['failed', 'dropped', 'tried'].includes(node.status)) throw new Error('Only a plan that was set aside (failed, dropped or tried) has a reason to correct.');
+    const t = text(reason, 2000, 'reason');
+    if (t !== (node.reason || '')) { node.reason = t || null; changed.push('reason'); }
+  }
+  if (!changed.length) return { node, changed };
+  log(data, node, 'edited', `corrected ${changed.join(', ')}`);
+  return { node, changed };
+}
+
+/**
  * Make a node the current plan (a new choice or going back). The plan being
  * left is marked `leaveAs` with a reason. Takes code checkpoints unless
  * opts.checkpoints is false. Returns a briefing for the agent.
@@ -235,7 +275,8 @@ function oneLine(n) {
 function cpText(cp) {
   if (!cp) return 'none';
   if (cp.error) return `not saved (${cp.error})`;
-  return `${cp.commit.slice(0, 8)} on ${cp.branch || 'detached HEAD'}, ${fmtDate(cp.at)}`;
+  // A saved copy kept apart under refs/stale-context/: never a commit on the branch.
+  return `saved copy ${cp.commit.slice(0, 8)} (taken while on ${cp.branch || 'a detached HEAD'}; not a commit on it), ${fmtDate(cp.at)}`;
 }
 
 function switchBriefing(data, target, left, wasUsed) {
@@ -487,15 +528,23 @@ export const REMINDER =
   '[plan tree] If you and the user are weighing approaches, log each one with plan_add (a variation goes under its parent with "under"), ' +
   'mark the one you go with using plan_choose, and when one fails, record why. Going back later is then clean.';
 
-/** What the UserPromptSubmit hook should add for this prompt, if anything. */
+/**
+ * What the UserPromptSubmit hook should add for this prompt, if anything.
+ * Each note shows only when the plan tree changed since that note was last
+ * shown, so the agent is not told the same thing on every message.
+ */
 export function promptNote(data, prompt, every = 5) {
   data.prompts = (data.prompts || 0) + 1;
+  const seq = data.seq || 0;
   if (data.nodes.length && mentionsSwitch(prompt)) {
+    if (data.lastTreeSeq === seq) return null; // the agent has this tree already
+    data.lastTreeSeq = seq;
     return '[plan tree] Your message may be about going back to an earlier approach. Here is the plan tree:\n' + treeText(data) +
       '\nIf you switch, use plan_choose: it shows you the path to that plan and why the others were set aside.';
   }
-  if (mentionsApproaches(prompt) && data.prompts - data.lastReminder >= every) {
+  if (mentionsApproaches(prompt) && data.lastReminderSeq !== seq && data.prompts - (data.lastReminder || 0) >= every) {
     data.lastReminder = data.prompts;
+    data.lastReminderSeq = seq;
     return REMINDER;
   }
   return null;

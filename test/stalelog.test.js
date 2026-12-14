@@ -139,6 +139,32 @@ test('an older session file without a log still loads', () => {
   saveState(loadState('old', sb.proj));
 });
 
+test('the log knows when it began, so no entries does not read as never', () => {
+  const sb = sandbox();
+  // An older session from before the log: no start until its first save.
+  const st = newState('pre', sb.proj);
+  delete st.staleLog;
+  delete st.staleLogSince;
+  st.createdAt = st.updatedAt = 1000;
+  fs.mkdirSync(path.dirname(sessionPath('pre')), { recursive: true });
+  fs.writeFileSync(sessionPath('pre'), JSON.stringify(st));
+  assert.equal(loadState('pre', sb.proj).staleLogSince, null);
+  assert.equal(fileRows(sb.proj).logSince, null);
+  const before = Date.now();
+  saveState(loadState('pre', sb.proj));
+  const since = loadState('pre', sb.proj).staleLogSince;
+  assert.ok(since >= before, 'starts when this version first saves it, never earlier');
+  assert.equal(fileRows(sb.proj).logSince, since);
+  // A new session starts its log when it is made; the earliest start wins.
+  const s = session(undefined, sb);
+  const p = sb.file('a.txt', lines(3));
+  s.read(p);
+  assert.ok(loadState(s.sid, sb.proj).staleLogSince >= since);
+  assert.equal(fileRows(sb.proj).logSince, since);
+  const html = storyHtml(sb.proj);
+  assert.ok(html.includes('logSince'), 'the export carries it');
+});
+
 test('stale_status, the viewer data and the story export include the log', () => {
   const s = session();
   const p = s.file('lib.js', lines(6));

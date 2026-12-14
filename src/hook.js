@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, homeDir } from './config.js';
+import { shellReads, cleanUrl } from './shellreads.js';
+import { autoViewOn, ensureViewer, runningViewer } from './autoview.js';
 import { loadState, saveState, withLock, maybeGc, newState } from './store.js';
 import { loadPlans, withPlans, briefing, promptNote, noteFile, recoveredNote } from './plans.js';
 import { catchUp, hasHistory, historyBriefing } from './history.js';
@@ -13,6 +15,26 @@ import {
 } from './tracker.js';
 
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
+const WEB_MAX = 100;
+
+/** Is abs inside the project folder? Shell reads outside it are not watched. */
+function insideProject(state, abs) {
+  const root = path.resolve(projectDir(state.cwd));
+  const rel = path.relative(root, abs);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** Keep a short list of web pages the agent read, newest first. */
+export function noteWebRead(state, url) {
+  const u = cleanUrl(url);
+  if (!u) return;
+  if (!Array.isArray(state.web)) state.web = [];
+  const old = state.web.find((w) => w.url === u);
+  if (old) { old.count = (old.count || 1) + 1; old.at = Date.now(); } else state.web.push({ url: u, at: Date.now(), count: 1 });
+  state.web.sort((a, b) => b.at - a.at);
+  if (state.web.length > WEB_MAX) state.web.length = WEB_MAX;
+}
 
 function filePathOf(input) {
   const ti = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
@@ -47,11 +69,14 @@ export function handleHook(input) {
         // The agent's context was wiped or summarized: it no longer holds
         // the files it read, so start tracking from scratch.
         const stats = state.stats;
-        const staleLog = state.staleLog;
+        const { staleLog, staleLogSince, web } = state;
         state = newState(sessionId, cwd);
         state.stats = { ...stats, resets: (stats.resets || 0) + 1 };
-        // The record of when files went stale is history, not context: keep it.
+        // The record of when files went stale is history, not context: keep
+        // it, with when it began, and the list of web pages read.
         if (Array.isArray(staleLog)) state.staleLog = staleLog;
+        if (Number(staleLogSince)) state.staleLogSince = staleLogSince;
+        if (Array.isArray(web)) state.web = web;
       }
       // Put the plan tree back in front of the agent (new session, resume,
       // or after its context was cleared or summarized).
@@ -67,6 +92,18 @@ export function handleHook(input) {
         }
         const parts = [recoveredNote(data), historyBriefing(data), briefing(data)].filter(Boolean);
         if (parts.length) out = context('SessionStart', parts.join('\n\n'));
+      }
+      // The plan viewer starts by itself, once per project.
+      if (cfg.planTree && autoViewOn(cfg)) {
+        let v = null;
+        try { v = ensureViewer(projectDir(cwd), cfg); } catch { v = null; }
+        if (v && (v.started || source === 'startup' || source === 'resume')) {
+          const say = `stale-context viewer: ${v.url} (this computer only)`;
+          const tell = `[stale-context] The plan viewer for this project is open at ${v.url} (this computer only). Give the user this link if they ask where to see the plan tree or which files went stale.`;
+          out = out || context('SessionStart', '');
+          out.hookSpecificOutput.additionalContext = [out.hookSpecificOutput.additionalContext, tell].filter(Boolean).join('\n\n');
+          out.systemMessage = say;
+        }
       }
     } else if (event === 'SessionEnd') {
       // Keep HANDOVER.md current for whoever (or whichever agent) comes next.
@@ -89,6 +126,10 @@ export function handleHook(input) {
         if (pn) notes.push(pn);
       }
       if (notes.length) out = context('UserPromptSubmit', notes.join('\n\n'));
+      // Bring the viewer back if it stopped (idle, or the computer slept).
+      if (cfg.planTree && autoViewOn(cfg) && !runningViewer(projectDir(cwd))) {
+        try { ensureViewer(projectDir(cwd), cfg, { waitMs: 0 }); } catch { /* ignore */ }
+      }
     }
 
     if (state.recovered) {
@@ -186,6 +227,26 @@ function postToolUse(state, input, cfg) {
       state.stats.noteChars += n.length;
       notes.push(n);
     }
+  } else if (SHELL_TOOLS.has(tool) && cfg.watchShellReads) {
+    // `cat`, `head`, `grep`, `Get-Content` and the like show the agent files too.
+    const ti = input.tool_input || {};
+    const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : state.cwd;
+    for (const r of shellReads(ti.command, { cwd, ps: tool === 'PowerShell' })) {
+      if (!insideProject(state, r.path)) continue;
+      const whole = r.limit == null && r.tail == null && r.offset == null;
+      const change = recordRead(state, r.path, { offset: r.offset, limit: whole ? Infinity : r.limit, tail: r.tail, via: r.how }, cfg);
+      if (change) {
+        const n = buildNote(state, [{ abs: r.path, change }], null, cfg);
+        state.stats.noteChars += n.length;
+        notes.push(n);
+      }
+    }
+  } else if (tool === 'Grep' && abs && cfg.watchShellReads) {
+    // The Grep tool on one file shows the agent its matching lines.
+    const ti = input.tool_input || {};
+    if (ti.output_mode === 'content') recordRead(state, abs, { limit: Infinity, via: 'search' }, cfg);
+  } else if (tool === 'WebFetch' && cfg.watchShellReads) {
+    noteWebRead(state, (input.tool_input || {}).url);
   } else if (EDIT_TOOLS.has(tool) && abs) {
     if (state.pending[abs]) {
       notes.push(state.pending[abs] + `\n(Your ${tool} ran on the current file; check it still does what you meant.)`);

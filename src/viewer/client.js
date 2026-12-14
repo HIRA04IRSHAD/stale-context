@@ -15,6 +15,7 @@
   var lastJson = null;
   var drafts = {};       // unsaved note text, by form key
   var editing = null;    // id of the note being edited
+  var planEdit = null;   // id of the plan whose text is being corrected
   var confirmDel = null; // id of the note waiting for "Delete?"
   var noteError = '';
   var busy = false;
@@ -267,20 +268,21 @@
       case 'tried': return 'The agent tried ' + name + ' and moved on' + why;
       case 'note': return 'The agent noted on ' + name + why;
       case 'user-note': return 'You noted ' + (e.id != null ? 'on ' + name : 'about the project') + why;
+      case 'edited': return 'The text of ' + name + ' was corrected' + why;
       default: return e.event + ' ' + name + why;
     }
   }
 
   // ----- notes (yours) -----
-  function api(body, done) {
+  function api(body, done, where) {
     if (!CAN_EDIT || busy) return;
     busy = true; noteError = '';
-    fetch('/api/notes', {
+    fetch(where || '/api/notes', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-stale-context-token': TOKEN },
       body: JSON.stringify(body),
     }).then(function (r) {
-      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'The note was not saved.'); return j; });
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That was not saved.'); return j; });
     }).then(function (j) {
       busy = false;
       if (done) done();
@@ -288,7 +290,7 @@
       render();
     }).catch(function (err) {
       busy = false;
-      noteError = err && err.message ? err.message : 'The note was not saved.';
+      noteError = err && err.message ? err.message : 'That was not saved.';
       render();
     });
   }
@@ -363,10 +365,10 @@
         svg('stop', { offset: '0', cls: 'g1' }), svg('stop', { offset: '1', cls: 'g2' }),
       ])]),
       svg('rect', { width: 26, height: 26, rx: 8, fill: 'url(#logograd)' }),
-      svg('path', { d: 'M8 8v10M8 13h10', stroke: '#ffffff', 'stroke-width': 1.6, fill: 'none' }),
-      svg('circle', { cx: 8, cy: 8, r: 2.6, fill: '#ffffff' }),
-      svg('circle', { cx: 8, cy: 18, r: 2.6, fill: '#ffffff' }),
-      svg('circle', { cx: 18, cy: 13, r: 2.6, fill: '#ffffff' }),
+      svg('path', { cls: 'mark-line', d: 'M8 8v10M8 13h10', 'stroke-width': 1.6 }),
+      svg('circle', { cls: 'mark', cx: 8, cy: 8, r: 2.6 }),
+      svg('circle', { cls: 'mark', cx: 8, cy: 18, r: 2.6 }),
+      svg('circle', { cls: 'mark', cx: 18, cy: 13, r: 2.6 }),
     ]);
   }
   function themeSwitch() {
@@ -531,14 +533,14 @@
       var strip = el('div', { cls: 'hist-strip', role: 'list' });
       var marked = false;
       var marker = function () {
-        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as ' + h.checkpoint.commit + ')' : '') }, [
+        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as copy ' + h.checkpoint.commit + ', kept apart from your branches)' : '') }, [
           el('span', { cls: 'hist-flag' }, [icon('flag')]), el('span', { text: 'Tracking started here' })]);
       };
       h.commits.forEach(function (c) {
         if (!c.before && !marked) { strip.appendChild(marker()); marked = true; }
         strip.appendChild(el('button', {
-          cls: 'hist-dot' + (c.before ? '' : ' after') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
-          title: c.sha + '  ' + c.subject, 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
+          cls: 'hist-dot' + (c.before ? '' : ' after') + (c.merged ? ' merged' : '') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
+          title: c.sha + '  ' + c.subject + (c.merged ? '  (made before tracking, merged in later)' : ''), 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
           onclick: function () { histPick = c.sha; render(); },
         }));
       });
@@ -548,16 +550,16 @@
       if (pickC.ins || pickC.del) stat.push('+' + pickC.ins + ' / -' + pickC.del + ' lines');
       box.appendChild(el('div', { cls: 'hist-commits' }, [
         el('div', { cls: 'hist-commits-head' }, [el('h3', { text: 'Commits' }),
-          el('span', { cls: 'count', text: plural(before.length, 'before tracking', 'before tracking') + (h.commits.length > before.length ? ', ' + (h.commits.length - before.length) + ' since' : '') })]),
+          el('span', { cls: 'count', text: commitCount(h.commits, before) })]),
         el('div', { cls: 'scroll-x' }, [strip]),
         el('div', { cls: 'hist-pick' }, [
           el('div', { cls: 'hist-pick-top' }, [el('span', { cls: 'code', text: pickC.sha }), el('b', { text: pickC.subject || '(no message)' })]),
-          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.before ? '' : ' · after tracking started') }),
+          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.merged ? ' · made before tracking, merged in later' : pickC.before ? '' : ' · made after tracking started') }),
           hint('To bring the code back to this point, ask your agent: "go back to commit ' + pickC.sha + '". It shows what would change and asks you first. Your current files are saved, so it can be undone.'),
         ]),
       ]));
     } else if (h.checkpoint) {
-      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as ' + h.checkpoint.commit + '.' }));
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as copy ' + h.checkpoint.commit + ', kept apart from your branches.' }));
     }
     if (h.since) {
       var line = h.since.count
@@ -573,7 +575,7 @@
     var v;
     if (!cp) v = el('dd', { cls: 'muted', text: 'Not saved' });
     else if (cp.error) v = el('dd', { cls: 'muted', text: 'Not saved (' + cp.error + ')' });
-    else v = el('dd', {}, [el('span', { cls: 'code', text: cp.commit }), ' on ' + (cp.branch || 'detached HEAD'), el('div', { cls: 'when', text: fmt(cp.at) })]);
+    else v = el('dd', { title: 'A copy of the code that stale-context keeps apart. It is not a commit on any branch.' }, ['Saved copy ', el('span', { cls: 'code', text: cp.commit }), el('div', { cls: 'when', text: 'Taken ' + fmt(cp.at) + ' while on ' + (cp.branch || 'a detached HEAD') + '. Kept apart, not on any branch.' })]);
     return [el('dt', { text: name }), v];
   }
   function section(title, why, kids) {
@@ -581,6 +583,46 @@
   }
   function planLink(n) {
     return el('li', {}, [el('button', { cls: 'linky row', type: 'button', onclick: function () { pick(n.id); } }, [statusPill(n.status), ' ' + label(n)])]);
+  }
+
+  // Correct a plan's own text. Each box starts with the text as it is now;
+  // only the parts you change are sent.
+  function planForm(n) {
+    var setAside = n.status === 'failed' || n.status === 'dropped' || n.status === 'tried';
+    var field = function (k, label, multi, max) {
+      var key = 'plan:' + n.id + ':' + k;
+      var input = multi
+        ? el('textarea', { cls: 'note-input', rows: k === 'details' ? '6' : '3', 'data-key': key, maxlength: String(max), value: drafts[key] || '' })
+        : el('input', { cls: 'note-input one-line', type: 'text', 'data-key': key, maxlength: String(max), value: drafts[key] || '' });
+      input.addEventListener('input', function () { drafts[key] = input.value; });
+      input.addEventListener('keydown', function (ev) { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); save(); } });
+      return el('label', { cls: 'field' }, [el('span', { text: label }), input]);
+    };
+    var clear = function () { ['name', 'summary', 'details', 'reason'].forEach(function (k) { delete drafts['plan:' + n.id + ':' + k]; }); planEdit = null; };
+    var save = function () {
+      var body = { action: 'edit', plan: n.id };
+      var any = false;
+      ['name', 'summary', 'details', 'reason'].forEach(function (k) {
+        if (k === 'reason' && !setAside) return;
+        var v = drafts['plan:' + n.id + ':' + k];
+        if (v == null) return;
+        if (v.trim() !== (n[k] || '').trim()) { body[k] = v; any = true; }
+      });
+      if (!any) { clear(); render(); return; }
+      if (body.name != null && !body.name.trim()) { noteError = 'An approach needs a name.'; render(); return; }
+      api(body, clear, '/api/plan');
+    };
+    return el('div', { cls: 'plan-form' }, [
+      field('name', 'Name', false, 120),
+      field('summary', 'Summary', true, 2000),
+      field('details', 'How it works', true, 20000),
+      setAside ? field('reason', 'Why it was set aside', true, 2000) : null,
+      el('div', { cls: 'note-actions' }, [
+        el('span', { cls: 'hint', text: 'The agent sees the corrected text. Ctrl+Enter saves.' }),
+        el('button', { cls: 'btn small', type: 'button', text: 'Cancel', onclick: function () { clear(); noteError = ''; render(); } }),
+        el('button', { cls: 'btn primary small', type: 'button', text: busy ? 'Saving…' : 'Save', onclick: save }),
+      ]),
+    ]);
   }
 
   function drawPanel(st) {
@@ -592,10 +634,15 @@
       return box;
     }
     var status = st.status[n.id] || n.status;
+    var fixBtn = CAN_EDIT && planEdit !== n.id
+      ? el('button', { cls: 'textbtn fix-text', type: 'button', text: 'Correct the text', title: 'Fix this approach\'s name, summary, how it works, or why it was set aside',
+        onclick: function () { planEdit = n.id; noteError = ''; ['name', 'summary', 'details', 'reason'].forEach(function (k) { drafts['plan:' + n.id + ':' + k] = n[k] || ''; }); render(); } })
+      : null;
     box.appendChild(el('div', { cls: 'section' }, [
-      el('div', { cls: 'status-row' }, [statusPill(status), el('span', { cls: 'nid', text: '#' + n.id }), st.current === n.id ? el('span', { cls: 'here', text: 'In use now' }) : null]),
-      el('div', { cls: 'title', text: n.name }),
-      n.summary ? el('p', { cls: 'summary', text: n.summary }) : null,
+      el('div', { cls: 'status-row' }, [statusPill(status), el('span', { cls: 'nid', text: '#' + n.id }), st.current === n.id ? el('span', { cls: 'here', text: 'In use now' }) : null, fixBtn]),
+      planEdit === n.id ? planForm(n) : el('div', { cls: 'title', text: n.name }),
+      planEdit !== n.id && n.summary ? el('p', { cls: 'summary', text: n.summary }) : null,
+      planEdit === n.id ? errorLine() : null,
       hint(MEANS[status] || ''),
     ]));
 
@@ -614,7 +661,7 @@
     box.appendChild(section('Your notes', CAN_EDIT ? (mine.length ? null : 'Write down anything you want to remember about this approach.') : (mine.length ? null : 'No notes in this copy.'), [
       mine.length ? el('ul', { cls: 'notes' }, mine.map(function (x) { return noteItem(x, false); })) : null,
       noteForm('add:plan:' + n.id, n.id, 'Add a note about this approach'),
-      errorLine(),
+      planEdit === n.id ? null : errorLine(),
     ]));
 
     if (n.reason && status !== 'chosen' && status !== 'proposed') box.appendChild(section('Why the agent moved on', null, [el('p', { cls: 'callout', text: n.reason })]));
@@ -627,7 +674,7 @@
     box.appendChild(section('Saved copies of the code', 'Taken from git when the agent started and stopped using this approach, so the code can be put back to either point later.',
       [el('dl', { cls: 'kv' }, cpRow('When it started', n.checkpoints.start).concat(cpRow('When it was left', n.checkpoints.end)))]));
     box.appendChild(section('What happened', null, [el('ul', { cls: 'hist' }, n.history.map(function (h) {
-      return el('li', {}, [el('span', { cls: 'ev-name', text: h.event === 'chosen' ? 'Started using it' : h.event === 'note' ? 'Agent note' : h.event }), h.note ? el('span', { cls: 'muted', text: ': ' + h.note }) : null, el('span', { cls: 'when', text: fmt(h.at) })]);
+      return el('li', {}, [el('span', { cls: 'ev-name', text: h.event === 'chosen' ? 'Started using it' : h.event === 'note' ? 'Agent note' : h.event === 'edited' ? 'Text corrected' : h.event }), h.note ? el('span', { cls: 'muted', text: ': ' + h.note }) : null, el('span', { cls: 'when', text: fmt(h.at) })]);
     }))]));
     return box;
   }
@@ -734,6 +781,22 @@
   // ----- the files table, with each file's record of going stale -----
   function watched(r) { return r.status !== 'unwatched'; }
   function outOfDate(r) { return r.status !== 'current' && r.status !== 'unwatched'; }
+  // A file with no entries in the stale log. The log only covers the time
+  // since it began, so say that, not "never".
+  function noStale(since) {
+    var why = since ? 'The stale log began ' + fmt(since) + '. Anything before that was not recorded.' : 'Nothing recorded yet.';
+    return el('span', { cls: 'muted none-yet', title: why }, [
+      el('span', { text: 'None logged' }),
+      el('span', { cls: 'last', text: since ? 'Not tracked before ' + fmt(since) : 'Not tracked yet' })]);
+  }
+
+  // "12 before tracking, 3 made since", plus older commits that a merge brought in.
+  function commitCount(all, before) {
+    var merged = before.filter(function (c) { return c.merged; }).length;
+    var since = all.length - before.length;
+    return before.length + ' before tracking' + (merged ? ' (' + merged + ' merged in later)' : '') + (since ? ', ' + since + ' made since' : '');
+  }
+
   function times(n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; }
   var STALE_WHAT = {
     modified: 'Edited', whitespace: 'Only spacing changed', 'outside-range': 'Edited outside the part it read',
@@ -764,7 +827,12 @@
         el('span', { cls: 'count', text: bits.join('; ') })]),
       hintBar('"Changed" means the file was edited after the agent read it, so the agent\'s copy is out of date. stale-context warns the agent before it relies on that copy. "Went stale" keeps a record of each time, even after the agent re-reads the file.'),
     ]);
-    if (!f.rows.length) { box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' })); return box; }
+    var web = webList(f.web || []);
+    if (!f.rows.length) {
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' }));
+      if (web) box.appendChild(web);
+      return box;
+    }
     var body = el('tbody', {});
     f.rows.forEach(function (r) {
       var s = r.stale || { count: 0, events: [] };
@@ -774,7 +842,7 @@
           title: open ? 'Hide when it went stale' : 'Show when it went stale',
           onclick: function () { openFile = open ? null : r.path; render(); } }, [
           el('span', { cls: 'n', text: times(s.count) }), el('span', { cls: 'last', text: 'last ' + fmt(s.last) })])
-        : el('span', { cls: 'muted', text: 'Never' });
+        : noStale(f.logSince);
       body.appendChild(el('tr', { cls: open ? 'open' : '' }, [
         el('td', {}, [el('span', { cls: 'badge ' + r.status, text: STATUS_WORD[r.status] || r.status })]),
         el('td', { cls: 'path mono', text: r.path }),
@@ -793,7 +861,21 @@
       el('thead', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'File' }), el('th', { text: 'Went stale' }), el('th', { text: 'What it read' })])]),
       body,
     ])]));
+    if (web) box.appendChild(web);
     return box;
+  }
+
+  // Pages read with WebFetch. Shown as text, not links: they are only a record.
+  function webList(list) {
+    if (!list.length) return null;
+    return el('div', { cls: 'web-reads' }, [
+      el('h3', { text: 'Read from the web' }),
+      el('p', { cls: 'muted small', text: 'Pages the agent read. A page can change without stale-context knowing, so these are a record only, not watched.' }),
+      el('ul', {}, list.map(function (w) {
+        return el('li', {}, [el('span', { cls: 'mono url', text: w.url }),
+          el('span', { cls: 'when', text: fmt(w.at) + (w.count > 1 ? ' · ' + times(w.count) : '') })]);
+      })),
+    ]);
   }
 
   function legend() {

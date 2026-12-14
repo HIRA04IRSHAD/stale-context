@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { sandbox } from './helpers.js';
 import {
   emptyTree, addPlan, choosePlan, updatePlan, treeText, showText, briefing, noteFile,
-  promptNote, restorePlan, loadPlans, findPlan, REMINDER,
+  promptNote, restorePlan, loadPlans, findPlan, REMINDER, editPlan,
 } from '../src/plans.js';
 import { handleHook } from '../src/hook.js';
 import { callTool } from '../src/mcp.js';
@@ -94,6 +94,42 @@ test('prompt hints: plan tree on "go back", reminder on approach talk, not too o
   assert.match(promptNote(data, "that didn't work, let's go back to the queue", 5), /Here is the plan tree/);
 });
 
+test('prompt hints show only when the plan tree changed since they were last shown', () => {
+  const { data } = tree();
+  addPlan(data, { name: 'Queue' });
+  assert.match(promptNote(data, "it's not working", 5), /Here is the plan tree/);
+  assert.equal(promptNote(data, 'still not working', 5), null, 'same tree: not shown again');
+  assert.equal(promptNote(data, "didn't work either", 5), null);
+  addPlan(data, { name: 'Cron job' });
+  assert.match(promptNote(data, "that didn't work", 5), /Cron job/, 'the tree changed: shown again');
+  // The approaches reminder: once, then not again until a plan changes,
+  // however many messages pass.
+  assert.equal(promptNote(data, 'what if we tried another approach', 1), REMINDER);
+  for (let i = 0; i < 8; i++) assert.equal(promptNote(data, 'or we could try a different option', 1), null);
+  updatePlan(data, 'Queue', { status: 'failed', reason: 'too slow' });
+  assert.equal(promptNote(data, 'what about another approach', 1), REMINDER);
+});
+
+test('a plan\'s text can be corrected: name, summary, details and the reason it was left', () => {
+  const { data } = tree();
+  const { node } = addPlan(data, { name: 'Redis cahce', summary: 'old', details: 'line one' });
+  const r = editPlan(data, node.id, { name: '  Redis cache ', summary: 'Cache reads in Redis', details: 'Replaced text' });
+  assert.equal(node.name, 'Redis cache');
+  assert.equal(node.summary, 'Cache reads in Redis');
+  assert.equal(node.details, 'Replaced text', 'replaces, does not add');
+  assert.deepEqual(r.changed, ['name (was "Redis cahce")', 'summary', 'details']);
+  assert.equal(node.history.at(-1).event, 'edited');
+  assert.deepEqual(editPlan(data, node.id, { summary: 'Cache reads in Redis' }).changed, [], 'no change, no event');
+  assert.throws(() => editPlan(data, node.id, { name: '  ' }), /needs a short name/);
+  addPlan(data, { name: 'LRU' });
+  assert.throws(() => editPlan(data, node.id, { name: 'lru' }), /already exists/);
+  assert.throws(() => editPlan(data, node.id, { reason: 'x' }), /set aside/);
+  updatePlan(data, node.id, { status: 'failed', reason: 'wrong reason' });
+  editPlan(data, 'Redis cache', { reason: 'The server has no Redis' });
+  assert.equal(node.reason, 'The server has no Redis');
+  assert.match(treeText(data), /The server has no Redis/);
+});
+
 function gitRepo(dir) {
   const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, stdio: 'pipe' });
   g('init', '-q');
@@ -142,7 +178,7 @@ test('code checkpoints: preview, restore, undo; HEAD and branch untouched', () =
   restorePlan(data, null, { undo: true, confirm: true });
   assert.equal(fs.readFileSync(f('app.js'), 'utf8'), 'plan B code\n');
   assert.ok(fs.existsSync(f('b-only.js')));
-  assert.match(showText(data, 'Plan A'), /start [0-9a-f]{8} on (master|main)/);
+  assert.match(showText(data, 'Plan A'), /start saved copy [0-9a-f]{8} \(taken while on (master|main); not a commit on it\)/);
 });
 
 test('without git, plans still work and restore says why it cannot', () => {

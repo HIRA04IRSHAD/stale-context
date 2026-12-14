@@ -79,7 +79,41 @@ test('catch-up again rereads the history but keeps where tracking started', () =
   assert.equal(data.history.baseline, first);
   assert.equal(data.history.commits[0].subject, 'After tracking');
   assert.equal(data.history.commits[0].before, false);
-  assert.match(historyText(data, proj), /Commits since tracking started: 1/);
+  assert.match(historyText(data, proj), /Commits made since tracking started: 1/);
+});
+
+test('older commits brought in by a merge after tracking started do not count as new work', () => {
+  const { proj } = sandbox();
+  const g = halfDone(proj);
+  const main = g(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const t0 = Math.floor(Date.now() / 1000) - 5 * 86400;
+  // A side branch with work made days ago, not merged yet when tracking starts.
+  g(['checkout', '-q', '-b', 'side', 'HEAD~2']);
+  fs.writeFileSync(path.join(proj, 'side.txt'), 'side\n');
+  g(['add', 'side.txt']); g(['commit', '-q', '-m', 'Old side work'], at(t0 + 3600));
+  g(['checkout', '-q', main]);
+  const data = emptyTree(proj);
+  catchUp(data, proj);
+  // After tracking starts: the merge, then one real new commit.
+  g(['merge', '-q', '--no-edit', 'side']);
+  fs.writeFileSync(path.join(proj, 'new.txt'), 'new\n');
+  g(['add', 'new.txt']); g(['commit', '-q', '-m', 'New after tracking']);
+  catchUp(data, proj);
+  const old = data.history.commits.find((c) => c.subject === 'Old side work');
+  assert.equal(old.before, true);
+  assert.equal(old.merged, true);
+  const fresh = data.history.commits.find((c) => c.subject === 'New after tracking');
+  assert.equal(fresh.before, false);
+  const text = historyText(data, proj);
+  assert.match(text, /Commits made since tracking started: 1\./);
+  assert.match(text, /1 older commit\(s\) made before tracking came in later through a merge/);
+  const v = historyView(data, proj);
+  const firstAfter = v.commits.findIndex((c) => !c.before);
+  assert.ok(v.commits.slice(0, firstAfter).some((c) => c.merged), 'merged-in work sits before the marker');
+  assert.ok(v.commits.slice(firstAfter).every((c) => !c.before));
+  // History saved by an older version (merged commit marked as new) reads right too.
+  for (const c of data.history.commits) { if (c.merged) { c.before = false; delete c.merged; } }
+  assert.match(historyText(data, proj), /Commits made since tracking started: 1\./);
 });
 
 test('HANDOVER.md wins for goal, decisions and progress; its auto block and placeholders are not read', () => {

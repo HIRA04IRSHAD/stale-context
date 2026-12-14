@@ -7,7 +7,7 @@
 <title>shop-search plan tree</title>
 <style>
 /* Plan viewer. Light look: warm cream, frosted cards and an orange glow.
-   Dark look: deep navy with bright violet, cyan and pink accents. Pick one with the switch at the top; until
+   Dark look: near-black and charcoal, cream text, warm gold and bronze accents, thin warm borders. Pick one with the switch at the top; until
    you do, it follows your computer. System fonts only, nothing from the internet. */
 :root {
   --sans: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -39,69 +39,74 @@
   --orb-glow: radial-gradient(circle, rgba(255,140,60,.35), transparent 65%);
   --g1: #ffa05a; --g2: #f2601c;
   --hero-shadow: 0 18px 40px rgba(40,25,10,.22);
+  --on-accent: #ffffff; --logo-mark: #ffffff;
+  --hero-border: rgba(255,255,255,.06); --hero-text: #f6efe7; --hero-sub: rgba(246,239,231,.72);
+  --light-btn: #ffffff; --light-btn-hover: #fff4ec;
   --radius: 22px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d1026;
-    --bg-glow: radial-gradient(700px 440px at 92% -8%, rgba(124,92,255,.28), transparent 62%), radial-gradient(760px 520px at -12% 34%, rgba(34,211,238,.12), transparent 60%), radial-gradient(600px 400px at 60% 110%, rgba(236,72,153,.10), transparent 60%);
-    --panel: rgba(24,29,61,.82); --panel-solid: #1a1f44; --panel-2: rgba(255,255,255,.035); --hover: rgba(124,140,255,.10); --field: rgba(9,12,32,.55);
-    --glass-border: rgba(140,150,255,.10); --border: rgba(140,150,255,.18); --border-soft: rgba(140,150,255,.10); --grid: rgba(140,150,255,.12);
-    --text: #eef0ff; --muted: #9aa3cf; --faint: #69719c;
-    --accent: #8b6cff; --accent-soft: rgba(139,108,255,.18); --accent-ink: #b6a2ff;
-    --accent-grad: linear-gradient(135deg, #22d3ee 0%, #8b5cf6 55%, #ec4899 100%);
-    --primary-bg: linear-gradient(135deg, #7c5cff 0%, #b14dff 100%);
-    --ink: #7c5cff; --on-ink: #ffffff;
-    --hero-bg: linear-gradient(140deg, #6d3cff 0%, #9b3dff 45%, #3b2bb5 100%);
-    --hero-k: #7ff0ff;
-    --orb: radial-gradient(circle at 35% 35%, #b9f6ff 0%, #22d3ee 38%, #7c5cff 68%, rgba(124,92,255,0) 72%);
-    --orb-glow: radial-gradient(circle, rgba(34,211,238,.4), transparent 65%);
-    --g1: #22d3ee; --g2: #a855f7;
-    --edge: #3a4280;
-    --c-chosen: #34e3a0; --c-proposed: #ffb547; --c-tried: #a78bfa; --c-failed: #ff5c8a; --c-dropped: #6f78a8;
-    --t-chosen: rgba(52,227,160,.15); --t-proposed: rgba(255,181,71,.15); --t-tried: rgba(167,139,250,.18);
-    --t-failed: rgba(255,92,138,.16); --t-dropped: rgba(111,120,168,.18);
-    --i-peach: linear-gradient(135deg, rgba(255,140,66,.28), rgba(255,92,138,.18)); --i-peach-fg: #ffa36b;
-    --i-sand: linear-gradient(135deg, rgba(139,92,246,.30), rgba(168,85,247,.16)); --i-sand-fg: #c4b1ff;
-    --i-rose: linear-gradient(135deg, rgba(255,92,138,.30), rgba(236,72,153,.16)); --i-rose-fg: #ff8fb0;
-    --i-sage: linear-gradient(135deg, rgba(34,211,238,.26), rgba(52,227,160,.14)); --i-sage-fg: #6ff0e0;
-    --i-amber: linear-gradient(135deg, rgba(34,211,238,.26), rgba(59,130,246,.16)); --i-amber-fg: #7fe3ff;
-    --shadow: 0 1px 2px rgba(0,0,0,.35), 0 16px 36px rgba(3,5,20,.45);
-    --shadow-lift: 0 2px 6px rgba(0,0,0,.4), 0 22px 44px rgba(3,5,20,.55), 0 0 0 1px rgba(139,108,255,.25);
-    --card-shadow: drop-shadow(0 8px 16px rgba(3,5,20,.5));
-    --hero-shadow: 0 18px 44px rgba(109,60,255,.38);
+    --bg: #0d0c0a;
+    --bg-glow: radial-gradient(900px 520px at 88% -14%, rgba(201,162,92,.09), transparent 62%), radial-gradient(700px 480px at -10% 40%, rgba(150,112,58,.05), transparent 60%), linear-gradient(180deg, #12110e 0%, #0b0a08 100%);
+    --panel: rgba(23,21,18,.94); --panel-solid: #181613; --panel-2: rgba(240,222,186,.03); --hover: rgba(201,162,92,.07); --field: #11100d;
+    --glass-border: rgba(201,162,92,.12); --border: rgba(201,162,92,.18); --border-soft: rgba(201,162,92,.10); --grid: rgba(201,162,92,.08);
+    --text: #eee5d3; --muted: #a59b88; --faint: #857d6d;
+    --accent: #c9a25c; --accent-soft: rgba(201,162,92,.15); --accent-ink: #e0c084;
+    --accent-grad: linear-gradient(135deg, #e6cb8f 0%, #c9a25c 52%, #9a773a 100%);
+    --primary-bg: linear-gradient(180deg, #d8b874 0%, #b48d48 100%);
+    --ink: #c9a25c; --on-ink: #16120b; --on-accent: #16120b;
+    --hero-bg: linear-gradient(155deg, #25211b 0%, #1a1814 55%, #131210 100%);
+    --hero-k: #d9b878; --hero-border: rgba(201,162,92,.28); --hero-text: #f1e8d6; --hero-sub: rgba(238,229,211,.68);
+    --light-btn: #eee5d3; --light-btn-hover: #f6efe0;
+    --orb: radial-gradient(circle at 35% 35%, #f1e0b4 0%, #d1ad68 40%, #8c6a31 70%, rgba(140,106,49,0) 72%);
+    --orb-glow: radial-gradient(circle, rgba(201,162,92,.22), transparent 65%);
+    --g1: #e6cb8f; --g2: #9a773a; --logo-mark: #16120b;
+    --edge: #4b4234;
+    --c-chosen: #a3c98f; --c-proposed: #e2b45e; --c-tried: #cf9670; --c-failed: #df7464; --c-dropped: #7f7768;
+    --t-chosen: rgba(163,201,143,.13); --t-proposed: rgba(226,180,94,.14); --t-tried: rgba(207,150,112,.15);
+    --t-failed: rgba(223,116,100,.15); --t-dropped: rgba(127,119,104,.18);
+    --i-peach: rgba(207,150,112,.15); --i-peach-fg: #e2ab84;
+    --i-sand: rgba(201,162,92,.14); --i-sand-fg: #e0c084;
+    --i-rose: rgba(223,116,100,.14); --i-rose-fg: #ec9686;
+    --i-sage: rgba(163,201,143,.12); --i-sage-fg: #bcd8ac;
+    --i-amber: rgba(226,180,94,.14); --i-amber-fg: #ebc77f;
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 16px 36px rgba(0,0,0,.42);
+    --shadow-lift: 0 2px 6px rgba(0,0,0,.55), 0 22px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(201,162,92,.3);
+    --card-shadow: drop-shadow(0 8px 16px rgba(0,0,0,.55));
+    --hero-shadow: 0 20px 44px rgba(0,0,0,.5);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0d1026;
-  --bg-glow: radial-gradient(700px 440px at 92% -8%, rgba(124,92,255,.28), transparent 62%), radial-gradient(760px 520px at -12% 34%, rgba(34,211,238,.12), transparent 60%), radial-gradient(600px 400px at 60% 110%, rgba(236,72,153,.10), transparent 60%);
-  --panel: rgba(24,29,61,.82); --panel-solid: #1a1f44; --panel-2: rgba(255,255,255,.035); --hover: rgba(124,140,255,.10); --field: rgba(9,12,32,.55);
-  --glass-border: rgba(140,150,255,.10); --border: rgba(140,150,255,.18); --border-soft: rgba(140,150,255,.10); --grid: rgba(140,150,255,.12);
-  --text: #eef0ff; --muted: #9aa3cf; --faint: #69719c;
-  --accent: #8b6cff; --accent-soft: rgba(139,108,255,.18); --accent-ink: #b6a2ff;
-  --accent-grad: linear-gradient(135deg, #22d3ee 0%, #8b5cf6 55%, #ec4899 100%);
-  --primary-bg: linear-gradient(135deg, #7c5cff 0%, #b14dff 100%);
-  --ink: #7c5cff; --on-ink: #ffffff;
-  --hero-bg: linear-gradient(140deg, #6d3cff 0%, #9b3dff 45%, #3b2bb5 100%);
-  --hero-k: #7ff0ff;
-  --orb: radial-gradient(circle at 35% 35%, #b9f6ff 0%, #22d3ee 38%, #7c5cff 68%, rgba(124,92,255,0) 72%);
-  --orb-glow: radial-gradient(circle, rgba(34,211,238,.4), transparent 65%);
-  --g1: #22d3ee; --g2: #a855f7;
-  --edge: #3a4280;
-  --c-chosen: #34e3a0; --c-proposed: #ffb547; --c-tried: #a78bfa; --c-failed: #ff5c8a; --c-dropped: #6f78a8;
-  --t-chosen: rgba(52,227,160,.15); --t-proposed: rgba(255,181,71,.15); --t-tried: rgba(167,139,250,.18);
-  --t-failed: rgba(255,92,138,.16); --t-dropped: rgba(111,120,168,.18);
-  --i-peach: linear-gradient(135deg, rgba(255,140,66,.28), rgba(255,92,138,.18)); --i-peach-fg: #ffa36b;
-  --i-sand: linear-gradient(135deg, rgba(139,92,246,.30), rgba(168,85,247,.16)); --i-sand-fg: #c4b1ff;
-  --i-rose: linear-gradient(135deg, rgba(255,92,138,.30), rgba(236,72,153,.16)); --i-rose-fg: #ff8fb0;
-  --i-sage: linear-gradient(135deg, rgba(34,211,238,.26), rgba(52,227,160,.14)); --i-sage-fg: #6ff0e0;
-  --i-amber: linear-gradient(135deg, rgba(34,211,238,.26), rgba(59,130,246,.16)); --i-amber-fg: #7fe3ff;
-  --shadow: 0 1px 2px rgba(0,0,0,.35), 0 16px 36px rgba(3,5,20,.45);
-  --shadow-lift: 0 2px 6px rgba(0,0,0,.4), 0 22px 44px rgba(3,5,20,.55), 0 0 0 1px rgba(139,108,255,.25);
-  --card-shadow: drop-shadow(0 8px 16px rgba(3,5,20,.5));
-  --hero-shadow: 0 18px 44px rgba(109,60,255,.38);
+  --bg: #0d0c0a;
+  --bg-glow: radial-gradient(900px 520px at 88% -14%, rgba(201,162,92,.09), transparent 62%), radial-gradient(700px 480px at -10% 40%, rgba(150,112,58,.05), transparent 60%), linear-gradient(180deg, #12110e 0%, #0b0a08 100%);
+  --panel: rgba(23,21,18,.94); --panel-solid: #181613; --panel-2: rgba(240,222,186,.03); --hover: rgba(201,162,92,.07); --field: #11100d;
+  --glass-border: rgba(201,162,92,.12); --border: rgba(201,162,92,.18); --border-soft: rgba(201,162,92,.10); --grid: rgba(201,162,92,.08);
+  --text: #eee5d3; --muted: #a59b88; --faint: #857d6d;
+  --accent: #c9a25c; --accent-soft: rgba(201,162,92,.15); --accent-ink: #e0c084;
+  --accent-grad: linear-gradient(135deg, #e6cb8f 0%, #c9a25c 52%, #9a773a 100%);
+  --primary-bg: linear-gradient(180deg, #d8b874 0%, #b48d48 100%);
+  --ink: #c9a25c; --on-ink: #16120b; --on-accent: #16120b;
+  --hero-bg: linear-gradient(155deg, #25211b 0%, #1a1814 55%, #131210 100%);
+  --hero-k: #d9b878; --hero-border: rgba(201,162,92,.28); --hero-text: #f1e8d6; --hero-sub: rgba(238,229,211,.68);
+  --light-btn: #eee5d3; --light-btn-hover: #f6efe0;
+  --orb: radial-gradient(circle at 35% 35%, #f1e0b4 0%, #d1ad68 40%, #8c6a31 70%, rgba(140,106,49,0) 72%);
+  --orb-glow: radial-gradient(circle, rgba(201,162,92,.22), transparent 65%);
+  --g1: #e6cb8f; --g2: #9a773a; --logo-mark: #16120b;
+  --edge: #4b4234;
+  --c-chosen: #a3c98f; --c-proposed: #e2b45e; --c-tried: #cf9670; --c-failed: #df7464; --c-dropped: #7f7768;
+  --t-chosen: rgba(163,201,143,.13); --t-proposed: rgba(226,180,94,.14); --t-tried: rgba(207,150,112,.15);
+  --t-failed: rgba(223,116,100,.15); --t-dropped: rgba(127,119,104,.18);
+  --i-peach: rgba(207,150,112,.15); --i-peach-fg: #e2ab84;
+  --i-sand: rgba(201,162,92,.14); --i-sand-fg: #e0c084;
+  --i-rose: rgba(223,116,100,.14); --i-rose-fg: #ec9686;
+  --i-sage: rgba(163,201,143,.12); --i-sage-fg: #bcd8ac;
+  --i-amber: rgba(226,180,94,.14); --i-amber-fg: #ebc77f;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 16px 36px rgba(0,0,0,.42);
+  --shadow-lift: 0 2px 6px rgba(0,0,0,.55), 0 22px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(201,162,92,.3);
+  --card-shadow: drop-shadow(0 8px 16px rgba(0,0,0,.55));
+  --hero-shadow: 0 20px 44px rgba(0,0,0,.5);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -164,9 +169,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn svg { width: 14px; height: 14px; fill: currentColor; }
 .btn.small { height: 30px; padding: 0 13px; font-size: 12.5px; }
 .btn.danger { background: var(--c-failed); border-color: transparent; color: #ffffff; }
-.btn.light { background: #ffffff; color: #1d1b19; border-color: transparent; padding: 0 6px 0 16px; }
-.btn.light:hover { background: #fff4ec; }
-.btn .go { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-grad); color: #ffffff; display: inline-flex; align-items: center; justify-content: center; }
+.btn.light { background: var(--light-btn); color: #1d1b19; border-color: transparent; padding: 0 6px 0 16px; }
+.btn.light:hover { background: var(--light-btn-hover); }
+.btn .go { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-grad); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; }
 .btn:focus-visible, .seg:focus-visible, .node:focus-visible, .ev:focus-visible, input:focus-visible,
 .textbtn:focus-visible, .linky:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .textbtn { background: none; border: 0; padding: 0 2px; color: var(--accent-ink); font-size: 12.5px; font-weight: 600; cursor: pointer; }
@@ -193,16 +198,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .help-item { display: flex; gap: 12px; align-items: flex-start; }
 .help-item b { font-weight: 600; }
 .help-item p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
-.help-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-grad); color: #ffffff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px var(--accent-soft); }
+.help-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-grad); color: var(--on-accent); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px var(--accent-soft); }
 .help-foot { margin-top: 16px; text-align: right; }
 
 /* ---------- overview ---------- */
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px; margin-bottom: 22px; }
 @media (max-width: 1180px) { .overview { grid-template-columns: 1fr; } }
 .hero {
-  position: relative; overflow: hidden; border-radius: var(--radius); padding: 26px 28px; color: #f6efe7;
+  position: relative; overflow: hidden; border-radius: var(--radius); padding: 26px 28px; color: var(--hero-text);
   background: var(--hero-bg); box-shadow: var(--hero-shadow); min-height: 210px; display: flex; flex-direction: column;
-  border: 1px solid rgba(255,255,255,.06);
+  border: 1px solid var(--hero-border);
 }
 .orb {
   position: absolute; right: -40px; top: -50px; width: 230px; height: 230px; border-radius: 50%; pointer-events: none;
@@ -212,7 +217,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .orb::after { content: ""; position: absolute; inset: -30px; border-radius: 50%; background: var(--orb-glow); }
 .hero-k { position: relative; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--hero-k); }
 .hero-v { position: relative; font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; margin: 8px 0 6px; max-width: 18em; word-break: break-word; }
-.hero-sub { position: relative; margin: 0; color: rgba(246,239,231,.72); max-width: 42ch; word-break: break-word; }
+.hero-sub { position: relative; margin: 0; color: var(--hero-sub); max-width: 42ch; word-break: break-word; }
 .hero-foot { position: relative; margin-top: auto; padding-top: 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .mix { flex: 1 1 160px; display: flex; gap: 3px; height: 8px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,.1); min-width: 140px; }
 .mix span { display: block; min-width: 6px; }
@@ -281,7 +286,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .node.fresh .lift { animation: pop .45s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .node .lift, .chip .dot, .stat, .btn, body { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
-.flag text { font: 800 9.5px var(--sans); letter-spacing: .08em; fill: #ffffff; }
+.flag text { font: 800 9.5px var(--sans); letter-spacing: .08em; fill: var(--on-accent); }
 .edge { fill: none; stroke: var(--edge); stroke-width: 2; }
 .borrow { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: 5 5; }
 .arrowhead { fill: var(--accent); }
@@ -378,6 +383,15 @@ td.path { word-break: break-all; }
 .stale-n .last { color: var(--muted); font-weight: 500; font-size: 12px; }
 .stale-n:hover, .stale-n.on { border-color: var(--c-failed); }
 .stale-n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ---------- pages read from the web ---------- */
+.web-reads { padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+.web-reads h3 { margin: 0 0 4px; font-size: 13.5px; }
+.web-reads ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.web-reads li { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; min-width: 0; }
+.web-reads .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12.5px; }
+.web-reads .when { flex: none; color: var(--muted); font-size: 12px; }
+.none-yet { display: inline-flex; flex-direction: column; line-height: 1.3; font-size: 12.5px; }
+.none-yet .last { font-size: 11.5px; opacity: .85; }
 tr.open td { background: var(--hover); }
 tr.stale-detail td { padding: 4px 24px 16px; background: var(--hover); }
 tbody tr.stale-detail:hover td { background: var(--hover); }
@@ -396,6 +410,12 @@ footer { margin-top: 28px; color: var(--faint); font-size: 12.5px; text-align: c
 }
 .note-input:focus, .about:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); outline: none; }
 .note-input::placeholder { color: var(--faint); }
+/* ---------- correcting a plan's text ---------- */
+.fix-text { margin-left: auto; }
+.plan-form { display: grid; gap: 10px; margin: 8px 0 4px; }
+.plan-form .field { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.plan-form .note-input { font-weight: 400; }
+.note-input.one-line { height: 38px; resize: none; }
 .about { width: auto; max-width: 100%; padding: 6px 12px; border-radius: 999px; }
 .about-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .note-actions { display: flex; align-items: center; gap: 8px; }
@@ -441,11 +461,12 @@ footer { margin-top: 28px; color: var(--faint); font-size: 12.5px; text-align: c
 .hist-dot { position: relative; flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 3px solid var(--panel-solid); background: var(--accent); cursor: pointer; box-shadow: 0 0 0 1px var(--border); transition: transform .15s; }
 .hist-dot:hover { transform: scale(1.25); }
 .hist-dot.after { background: var(--faint); opacity: .75; }
+.hist-dot.merged { background: transparent; box-shadow: 0 0 0 2px var(--accent) inset, 0 0 0 1px var(--border); }
 .hist-dot.on { width: 22px; height: 22px; background: var(--accent-grad); box-shadow: 0 0 0 3px var(--accent-soft), 0 4px 10px var(--accent-soft); }
 .hist-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hist-start { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; border-radius: 999px; background: var(--primary-bg); color: var(--on-ink); font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 14px var(--accent-soft); }
 .hist-flag { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; align-items: center; justify-content: center; background: var(--accent-grad); }
-.hist-flag svg { width: 10px; height: 10px; fill: #ffffff; }
+.hist-flag svg { width: 10px; height: 10px; fill: var(--on-accent); }
 .hist-pick { margin-top: 6px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border-soft); }
 .hist-pick-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hist-pick-top b { font-weight: 600; overflow-wrap: anywhere; }
@@ -455,11 +476,14 @@ footer { margin-top: 28px; color: var(--faint); font-size: 12.5px; text-align: c
 .history .pad .code { font-size: 12.5px; }
 .hist-pick .when { white-space: normal; }
 
+.logo .mark { fill: var(--logo-mark); stroke: var(--logo-mark); }
+.logo .mark-line { fill: none; stroke: var(--logo-mark); }
+
 </style>
 </head>
 <body class="mode-story">
 <div id="app"></div>
-<script id="view-data" type="application/json">{"project":"shop-search","generatedAt":1796795640000,"current":6,"nodes":[{"id":1,"parent":null,"name":"Redis cache","summary":"Cache search results in Redis for 10 minutes","details":"Key: query + filters\nInvalidate on product update","status":"failed","reason":"The school server blocks the Redis port","borrowedFrom":[],"files":["api/search.js","api/cache.js","docker-compose.yml"],"checkpoints":{"start":{"commit":"4f1c2a9e","branch":"main","at":1796789820000},"end":{"commit":"9b07d3e1","branch":"main","at":1796792040000}},"history":[{"at":1796789460000,"event":"proposed","note":""},{"at":1796789820000,"event":"chosen","note":""},{"at":1796792040000,"event":"failed","note":"The school server blocks the Redis port"}],"createdAt":1796789460000},{"id":2,"parent":null,"name":"Postgres full-text index","summary":"GIN index on name and description","details":"to_tsvector on name || description","status":"tried","reason":"Faster, but long queries still take 1.2 s","borrowedFrom":[],"files":["db/migrations/004_search_index.sql","api/search.js"],"checkpoints":{"start":{"commit":"9b07d3e1","branch":"main","at":1796792040000},"end":{"commit":"c3d58f20","branch":"main","at":1796793840000}},"history":[{"at":1796789580000,"event":"proposed","note":""},{"at":1796792040000,"event":"chosen","note":"came from #1 Redis cache"},{"at":1796793840000,"event":"tried","note":"Faster, but long queries still take 1.2 s"}],"createdAt":1796789580000},{"id":3,"parent":null,"name":"Elasticsearch","summary":"Separate search service","details":"","status":"dropped","reason":"Too heavy to run for a small shop","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796789640000,"event":"proposed","note":""},{"at":1796791500000,"event":"dropped","note":"Too heavy to run for a small shop"}],"createdAt":1796789640000},{"id":4,"parent":1,"name":"Redis with 5 min TTL","summary":"Shorter expiry so prices stay fresh","details":"","status":"dropped","reason":"Needs Redis too","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796790900000,"event":"proposed","note":"variation of #1 Redis cache"},{"at":1796791260000,"event":"note","note":"Same Redis server needed as the parent plan"},{"at":1796792040000,"event":"dropped","note":"Needs Redis too"}],"createdAt":1796790900000},{"id":5,"parent":null,"name":"In-memory LRU cache","summary":"Keep the last 500 searches in memory","details":"lru-cache, max 500, ttl 5 min\nKey design borrowed from the Redis plan","status":"tried","reason":"Works; first searches after a restart were slow","borrowedFrom":[1],"files":["api/search.js","api/lru.js","test/search.test.js"],"checkpoints":{"start":{"commit":"c3d58f20","branch":"main","at":1796793840000},"end":{"commit":"e81a44b7","branch":"main","at":1796794860000}},"history":[{"at":1796793540000,"event":"proposed","note":""},{"at":1796793840000,"event":"chosen","note":"came from #2 Postgres full-text index"},{"at":1796794860000,"event":"tried","note":"Works; first searches after a restart were slow"}],"createdAt":1796793540000},{"id":6,"parent":5,"name":"LRU plus warm-up on start","summary":"Fill the cache with the 50 most common searches at boot","details":"","status":"chosen","reason":null,"borrowedFrom":[],"files":["api/lru.js","scripts/top-searches.js"],"checkpoints":{"start":{"commit":"e81a44b7","branch":"main","at":1796794860000},"end":null},"history":[{"at":1796794680000,"event":"proposed","note":"variation of #5 In-memory LRU cache"},{"at":1796794860000,"event":"chosen","note":"came from #5 In-memory LRU cache"},{"at":1796795520000,"event":"note","note":"Search now 40 ms on average, all tests pass"}],"createdAt":1796794680000}],"events":[{"id":null,"event":"user-note","note":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"noteId":1},{"id":1,"event":"proposed","note":"","at":1796789460000},{"id":2,"event":"proposed","note":"","at":1796789580000},{"id":3,"event":"proposed","note":"","at":1796789640000},{"id":1,"event":"chosen","note":"","at":1796789820000},{"id":4,"event":"proposed","note":"variation of #1 Redis cache","at":1796790900000},{"id":4,"event":"note","note":"Same Redis server needed as the parent plan","at":1796791260000},{"id":3,"event":"dropped","note":"Too heavy to run for a small shop","at":1796791500000},{"id":1,"event":"user-note","note":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"noteId":2},{"id":1,"event":"failed","note":"The school server blocks the Redis port","at":1796792040000},{"id":2,"event":"chosen","note":"came from #1 Redis cache","at":1796792040000},{"id":4,"event":"dropped","note":"Needs Redis too","at":1796792040000},{"id":5,"event":"proposed","note":"","at":1796793540000},{"id":2,"event":"tried","note":"Faster, but long queries still take 1.2 s","at":1796793840000},{"id":5,"event":"chosen","note":"came from #2 Postgres full-text index","at":1796793840000},{"id":6,"event":"proposed","note":"variation of #5 In-memory LRU cache","at":1796794680000},{"id":5,"event":"tried","note":"Works; first searches after a restart were slow","at":1796794860000},{"id":6,"event":"chosen","note":"came from #5 In-memory LRU cache","at":1796794860000},{"id":6,"event":"note","note":"Search now 40 ms on average, all tests pass","at":1796795520000},{"id":6,"event":"user-note","note":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"noteId":3}],"notes":[{"id":1,"plan":null,"text":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"editedAt":null},{"id":2,"plan":1,"text":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"editedAt":null},{"id":3,"plan":6,"text":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"editedAt":null}],"files":{"session":{"updatedAt":1796795640000},"rows":[{"path":"api/search.js","status":"current","seen":"the whole file","size":4210,"stale":{"count":3,"last":1796794560000,"events":[{"at":1796794560000,"type":"modified","how":"edit-stopped","added":3,"removed":0},{"at":1796792520000,"type":"modified","how":"reread","added":1,"removed":1},{"at":1796789940000,"type":"modified","how":"warned","added":6,"removed":2}]}},{"path":"api/lru.js","status":"current","seen":"the whole file","size":1890,"stale":{"count":0,"last":null,"events":[]}},{"path":"scripts/top-searches.js","status":"stale","seen":"the whole file","size":760,"stale":{"count":1,"last":1796793240000,"events":[{"at":1796793240000,"type":"whitespace","how":"warned","added":2,"removed":2}]}},{"path":"db/schema.sql","status":"outside-range","seen":"lines 1-80","size":9300,"stale":{"count":1,"last":1796791440000,"events":[{"at":1796791440000,"type":"outside-range","how":"warned","added":12,"removed":0}]}},{"path":"api/cache.js","status":"deleted","seen":"the whole file","size":1220,"stale":{"count":0,"last":null,"events":[]}},{"path":"README.md","status":"current","seen":"lines 1-40","size":3100,"stale":{"count":0,"last":null,"events":[]}},{"path":"config/search.json","status":"unwatched","seen":"","size":null,"stale":{"count":1,"last":1796789040000,"events":[{"at":1796789040000,"type":"moved","how":"warned","to":"config/search.prod.json"}]}}],"staleTotal":6},"history":{"startedAt":1796789400000,"files":84,"checkpoint":{"commit":"4f1c2a9e","branch":"main"},"summary":{"title":"Shop search","goal":"A small online shop for hand-made cards. Search should feel instant: under 100 ms before the demo on Friday.","done":["Product list and detail pages","Cart and checkout with test payments","Search with price and category filters"],"decisions":["Postgres stays the only database (school server)","No paid services"],"inProgress":["Making product search fast"],"next":["Speed up search to under 100 ms","Add search suggestions","Deploy to the school server"],"sources":["HANDOVER.md","README.md"]},"commits":[{"sha":"0b7a6c55","at":1796011800000,"subject":"Project setup: Express, Postgres, tests","files":14,"ins":610,"del":0,"before":true},{"sha":"5f3d2e10","at":1796055000000,"subject":"Product list and detail pages","files":9,"ins":520,"del":0,"before":true},{"sha":"91c4aa08","at":1796253720000,"subject":"Cart stored in the session","files":5,"ins":190,"del":8,"before":true},{"sha":"e05b7f26","at":1796443800000,"subject":"Checkout with test payments","files":7,"ins":410,"del":35,"before":true},{"sha":"2ac9d713","at":1796590680000,"subject":"Basic product search with LIKE","files":3,"ins":64,"del":3,"before":true},{"sha":"b81f0c44","at":1796694360000,"subject":"Product filters: price and category","files":4,"ins":140,"del":22,"before":true},{"sha":"4f1c2a9e","at":1796772120000,"subject":"Search endpoint returns paged results","files":3,"ins":88,"del":12,"before":true},{"sha":"7d2e91ab","at":1796790264000,"subject":"Add search index migration","files":2,"ins":31,"del":4,"before":false}],"since":null}}</script>
+<script id="view-data" type="application/json">{"project":"shop-search","generatedAt":1796795640000,"current":6,"nodes":[{"id":1,"parent":null,"name":"Redis cache","summary":"Cache search results in Redis for 10 minutes","details":"Key: query + filters\nInvalidate on product update","status":"failed","reason":"The school server blocks the Redis port","borrowedFrom":[],"files":["api/search.js","api/cache.js","docker-compose.yml"],"checkpoints":{"start":{"commit":"4f1c2a9e","branch":"main","at":1796789820000},"end":{"commit":"9b07d3e1","branch":"main","at":1796792040000}},"history":[{"at":1796789460000,"event":"proposed","note":""},{"at":1796789820000,"event":"chosen","note":""},{"at":1796792040000,"event":"failed","note":"The school server blocks the Redis port"}],"createdAt":1796789460000},{"id":2,"parent":null,"name":"Postgres full-text index","summary":"GIN index on name and description","details":"to_tsvector on name || description","status":"tried","reason":"Faster, but long queries still take 1.2 s","borrowedFrom":[],"files":["db/migrations/004_search_index.sql","api/search.js"],"checkpoints":{"start":{"commit":"9b07d3e1","branch":"main","at":1796792040000},"end":{"commit":"c3d58f20","branch":"main","at":1796793840000}},"history":[{"at":1796789580000,"event":"proposed","note":""},{"at":1796792040000,"event":"chosen","note":"came from #1 Redis cache"},{"at":1796793840000,"event":"tried","note":"Faster, but long queries still take 1.2 s"}],"createdAt":1796789580000},{"id":3,"parent":null,"name":"Elasticsearch","summary":"Separate search service","details":"","status":"dropped","reason":"Too heavy to run for a small shop","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796789640000,"event":"proposed","note":""},{"at":1796791500000,"event":"dropped","note":"Too heavy to run for a small shop"}],"createdAt":1796789640000},{"id":4,"parent":1,"name":"Redis with 5 min TTL","summary":"Shorter expiry so prices stay fresh","details":"","status":"dropped","reason":"Needs Redis too","borrowedFrom":[],"files":[],"checkpoints":{"start":null,"end":null},"history":[{"at":1796790900000,"event":"proposed","note":"variation of #1 Redis cache"},{"at":1796791260000,"event":"note","note":"Same Redis server needed as the parent plan"},{"at":1796792040000,"event":"dropped","note":"Needs Redis too"}],"createdAt":1796790900000},{"id":5,"parent":null,"name":"In-memory LRU cache","summary":"Keep the last 500 searches in memory","details":"lru-cache, max 500, ttl 5 min\nKey design borrowed from the Redis plan","status":"tried","reason":"Works; first searches after a restart were slow","borrowedFrom":[1],"files":["api/search.js","api/lru.js","test/search.test.js"],"checkpoints":{"start":{"commit":"c3d58f20","branch":"main","at":1796793840000},"end":{"commit":"e81a44b7","branch":"main","at":1796794860000}},"history":[{"at":1796793540000,"event":"proposed","note":""},{"at":1796793840000,"event":"chosen","note":"came from #2 Postgres full-text index"},{"at":1796794860000,"event":"tried","note":"Works; first searches after a restart were slow"}],"createdAt":1796793540000},{"id":6,"parent":5,"name":"LRU plus warm-up on start","summary":"Fill the cache with the 50 most common searches at boot","details":"","status":"chosen","reason":null,"borrowedFrom":[],"files":["api/lru.js","scripts/top-searches.js"],"checkpoints":{"start":{"commit":"e81a44b7","branch":"main","at":1796794860000},"end":null},"history":[{"at":1796794680000,"event":"proposed","note":"variation of #5 In-memory LRU cache"},{"at":1796794860000,"event":"chosen","note":"came from #5 In-memory LRU cache"},{"at":1796795520000,"event":"note","note":"Search now 40 ms on average, all tests pass"}],"createdAt":1796794680000}],"events":[{"id":null,"event":"user-note","note":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"noteId":1},{"id":1,"event":"proposed","note":"","at":1796789460000},{"id":2,"event":"proposed","note":"","at":1796789580000},{"id":3,"event":"proposed","note":"","at":1796789640000},{"id":1,"event":"chosen","note":"","at":1796789820000},{"id":4,"event":"proposed","note":"variation of #1 Redis cache","at":1796790900000},{"id":4,"event":"note","note":"Same Redis server needed as the parent plan","at":1796791260000},{"id":3,"event":"dropped","note":"Too heavy to run for a small shop","at":1796791500000},{"id":1,"event":"user-note","note":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"noteId":2},{"id":1,"event":"failed","note":"The school server blocks the Redis port","at":1796792040000},{"id":2,"event":"chosen","note":"came from #1 Redis cache","at":1796792040000},{"id":4,"event":"dropped","note":"Needs Redis too","at":1796792040000},{"id":5,"event":"proposed","note":"","at":1796793540000},{"id":2,"event":"tried","note":"Faster, but long queries still take 1.2 s","at":1796793840000},{"id":5,"event":"chosen","note":"came from #2 Postgres full-text index","at":1796793840000},{"id":6,"event":"proposed","note":"variation of #5 In-memory LRU cache","at":1796794680000},{"id":5,"event":"tried","note":"Works; first searches after a restart were slow","at":1796794860000},{"id":6,"event":"chosen","note":"came from #5 In-memory LRU cache","at":1796794860000},{"id":6,"event":"note","note":"Search now 40 ms on average, all tests pass","at":1796795520000},{"id":6,"event":"user-note","note":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"noteId":3}],"notes":[{"id":1,"plan":null,"text":"Goal: product search under 100 ms before the demo on Friday.","at":1796789400000,"editedAt":null},{"id":2,"plan":1,"text":"Asked IT about opening the Redis port. They said no for the school server.","at":1796791620000,"editedAt":null},{"id":3,"plan":6,"text":"Checked it myself: about 40 ms. Keep the warm-up list under 50 searches.","at":1796795640000,"editedAt":null}],"files":{"session":{"updatedAt":1796795640000},"rows":[{"path":"api/search.js","status":"current","seen":"the whole file","size":4210,"stale":{"count":3,"last":1796794560000,"events":[{"at":1796794560000,"type":"modified","how":"edit-stopped","added":3,"removed":0},{"at":1796792520000,"type":"modified","how":"reread","added":1,"removed":1},{"at":1796789940000,"type":"modified","how":"warned","added":6,"removed":2}]}},{"path":"api/lru.js","status":"current","seen":"the whole file","size":1890,"stale":{"count":0,"last":null,"events":[]}},{"path":"scripts/top-searches.js","status":"stale","seen":"the whole file","size":760,"stale":{"count":1,"last":1796793240000,"events":[{"at":1796793240000,"type":"whitespace","how":"warned","added":2,"removed":2}]}},{"path":"db/schema.sql","status":"outside-range","seen":"lines 1-80","size":9300,"stale":{"count":1,"last":1796791440000,"events":[{"at":1796791440000,"type":"outside-range","how":"warned","added":12,"removed":0}]}},{"path":"api/cache.js","status":"deleted","seen":"the whole file","size":1220,"stale":{"count":0,"last":null,"events":[]}},{"path":"README.md","status":"current","seen":"lines 1-40","size":3100,"stale":{"count":0,"last":null,"events":[]}},{"path":"config/search.json","status":"unwatched","seen":"","size":null,"stale":{"count":1,"last":1796789040000,"events":[{"at":1796789040000,"type":"moved","how":"warned","to":"config/search.prod.json"}]}}],"staleTotal":6},"history":{"startedAt":1796789400000,"files":84,"checkpoint":{"commit":"4f1c2a9e","branch":"main"},"summary":{"title":"Shop search","goal":"A small online shop for hand-made cards. Search should feel instant: under 100 ms before the demo on Friday.","done":["Product list and detail pages","Cart and checkout with test payments","Search with price and category filters"],"decisions":["Postgres stays the only database (school server)","No paid services"],"inProgress":["Making product search fast"],"next":["Speed up search to under 100 ms","Add search suggestions","Deploy to the school server"],"sources":["HANDOVER.md","README.md"]},"commits":[{"sha":"0b7a6c55","at":1796011800000,"subject":"Project setup: Express, Postgres, tests","files":14,"ins":610,"del":0,"before":true,"merged":false},{"sha":"5f3d2e10","at":1796055000000,"subject":"Product list and detail pages","files":9,"ins":520,"del":0,"before":true,"merged":false},{"sha":"91c4aa08","at":1796253720000,"subject":"Cart stored in the session","files":5,"ins":190,"del":8,"before":true,"merged":false},{"sha":"e05b7f26","at":1796443800000,"subject":"Checkout with test payments","files":7,"ins":410,"del":35,"before":true,"merged":false},{"sha":"2ac9d713","at":1796590680000,"subject":"Basic product search with LIKE","files":3,"ins":64,"del":3,"before":true,"merged":false},{"sha":"b81f0c44","at":1796694360000,"subject":"Product filters: price and category","files":4,"ins":140,"del":22,"before":true,"merged":false},{"sha":"4f1c2a9e","at":1796772120000,"subject":"Search endpoint returns paged results","files":3,"ins":88,"del":12,"before":true,"merged":false},{"sha":"7d2e91ab","at":1796790264000,"subject":"Add search index migration","files":2,"ins":31,"del":4,"before":false,"merged":false}],"since":null}}</script>
 <script>
 window.VIEW_MODE = "story";
 window.VIEW_TOKEN = null;
@@ -480,6 +504,7 @@ window.VIEW_TOKEN = null;
   var lastJson = null;
   var drafts = {};       // unsaved note text, by form key
   var editing = null;    // id of the note being edited
+  var planEdit = null;   // id of the plan whose text is being corrected
   var confirmDel = null; // id of the note waiting for "Delete?"
   var noteError = '';
   var busy = false;
@@ -732,20 +757,21 @@ window.VIEW_TOKEN = null;
       case 'tried': return 'The agent tried ' + name + ' and moved on' + why;
       case 'note': return 'The agent noted on ' + name + why;
       case 'user-note': return 'You noted ' + (e.id != null ? 'on ' + name : 'about the project') + why;
+      case 'edited': return 'The text of ' + name + ' was corrected' + why;
       default: return e.event + ' ' + name + why;
     }
   }
 
   // ----- notes (yours) -----
-  function api(body, done) {
+  function api(body, done, where) {
     if (!CAN_EDIT || busy) return;
     busy = true; noteError = '';
-    fetch('/api/notes', {
+    fetch(where || '/api/notes', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-stale-context-token': TOKEN },
       body: JSON.stringify(body),
     }).then(function (r) {
-      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'The note was not saved.'); return j; });
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That was not saved.'); return j; });
     }).then(function (j) {
       busy = false;
       if (done) done();
@@ -753,7 +779,7 @@ window.VIEW_TOKEN = null;
       render();
     }).catch(function (err) {
       busy = false;
-      noteError = err && err.message ? err.message : 'The note was not saved.';
+      noteError = err && err.message ? err.message : 'That was not saved.';
       render();
     });
   }
@@ -828,10 +854,10 @@ window.VIEW_TOKEN = null;
         svg('stop', { offset: '0', cls: 'g1' }), svg('stop', { offset: '1', cls: 'g2' }),
       ])]),
       svg('rect', { width: 26, height: 26, rx: 8, fill: 'url(#logograd)' }),
-      svg('path', { d: 'M8 8v10M8 13h10', stroke: '#ffffff', 'stroke-width': 1.6, fill: 'none' }),
-      svg('circle', { cx: 8, cy: 8, r: 2.6, fill: '#ffffff' }),
-      svg('circle', { cx: 8, cy: 18, r: 2.6, fill: '#ffffff' }),
-      svg('circle', { cx: 18, cy: 13, r: 2.6, fill: '#ffffff' }),
+      svg('path', { cls: 'mark-line', d: 'M8 8v10M8 13h10', 'stroke-width': 1.6 }),
+      svg('circle', { cls: 'mark', cx: 8, cy: 8, r: 2.6 }),
+      svg('circle', { cls: 'mark', cx: 8, cy: 18, r: 2.6 }),
+      svg('circle', { cls: 'mark', cx: 18, cy: 13, r: 2.6 }),
     ]);
   }
   function themeSwitch() {
@@ -996,14 +1022,14 @@ window.VIEW_TOKEN = null;
       var strip = el('div', { cls: 'hist-strip', role: 'list' });
       var marked = false;
       var marker = function () {
-        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as ' + h.checkpoint.commit + ')' : '') }, [
+        return el('div', { cls: 'hist-start', role: 'listitem', title: 'stale-context started watching here' + (h.checkpoint ? ' (code saved as copy ' + h.checkpoint.commit + ', kept apart from your branches)' : '') }, [
           el('span', { cls: 'hist-flag' }, [icon('flag')]), el('span', { text: 'Tracking started here' })]);
       };
       h.commits.forEach(function (c) {
         if (!c.before && !marked) { strip.appendChild(marker()); marked = true; }
         strip.appendChild(el('button', {
-          cls: 'hist-dot' + (c.before ? '' : ' after') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
-          title: c.sha + '  ' + c.subject, 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
+          cls: 'hist-dot' + (c.before ? '' : ' after') + (c.merged ? ' merged' : '') + (c === pickC ? ' on' : ''), type: 'button', role: 'listitem',
+          title: c.sha + '  ' + c.subject + (c.merged ? '  (made before tracking, merged in later)' : ''), 'aria-label': 'Commit ' + c.sha + ': ' + c.subject,
           onclick: function () { histPick = c.sha; render(); },
         }));
       });
@@ -1013,16 +1039,16 @@ window.VIEW_TOKEN = null;
       if (pickC.ins || pickC.del) stat.push('+' + pickC.ins + ' / -' + pickC.del + ' lines');
       box.appendChild(el('div', { cls: 'hist-commits' }, [
         el('div', { cls: 'hist-commits-head' }, [el('h3', { text: 'Commits' }),
-          el('span', { cls: 'count', text: plural(before.length, 'before tracking', 'before tracking') + (h.commits.length > before.length ? ', ' + (h.commits.length - before.length) + ' since' : '') })]),
+          el('span', { cls: 'count', text: commitCount(h.commits, before) })]),
         el('div', { cls: 'scroll-x' }, [strip]),
         el('div', { cls: 'hist-pick' }, [
           el('div', { cls: 'hist-pick-top' }, [el('span', { cls: 'code', text: pickC.sha }), el('b', { text: pickC.subject || '(no message)' })]),
-          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.before ? '' : ' · after tracking started') }),
+          el('div', { cls: 'when', text: fmt(pickC.at) + (stat.length ? ' · ' + stat.join(', ') : '') + (pickC.merged ? ' · made before tracking, merged in later' : pickC.before ? '' : ' · made after tracking started') }),
           hint('To bring the code back to this point, ask your agent: "go back to commit ' + pickC.sha + '". It shows what would change and asks you first. Your current files are saved, so it can be undone.'),
         ]),
       ]));
     } else if (h.checkpoint) {
-      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as ' + h.checkpoint.commit + '.' }));
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No git commits before tracking. The code as it was when tracking started is saved as copy ' + h.checkpoint.commit + ', kept apart from your branches.' }));
     }
     if (h.since) {
       var line = h.since.count
@@ -1038,7 +1064,7 @@ window.VIEW_TOKEN = null;
     var v;
     if (!cp) v = el('dd', { cls: 'muted', text: 'Not saved' });
     else if (cp.error) v = el('dd', { cls: 'muted', text: 'Not saved (' + cp.error + ')' });
-    else v = el('dd', {}, [el('span', { cls: 'code', text: cp.commit }), ' on ' + (cp.branch || 'detached HEAD'), el('div', { cls: 'when', text: fmt(cp.at) })]);
+    else v = el('dd', { title: 'A copy of the code that stale-context keeps apart. It is not a commit on any branch.' }, ['Saved copy ', el('span', { cls: 'code', text: cp.commit }), el('div', { cls: 'when', text: 'Taken ' + fmt(cp.at) + ' while on ' + (cp.branch || 'a detached HEAD') + '. Kept apart, not on any branch.' })]);
     return [el('dt', { text: name }), v];
   }
   function section(title, why, kids) {
@@ -1046,6 +1072,46 @@ window.VIEW_TOKEN = null;
   }
   function planLink(n) {
     return el('li', {}, [el('button', { cls: 'linky row', type: 'button', onclick: function () { pick(n.id); } }, [statusPill(n.status), ' ' + label(n)])]);
+  }
+
+  // Correct a plan's own text. Each box starts with the text as it is now;
+  // only the parts you change are sent.
+  function planForm(n) {
+    var setAside = n.status === 'failed' || n.status === 'dropped' || n.status === 'tried';
+    var field = function (k, label, multi, max) {
+      var key = 'plan:' + n.id + ':' + k;
+      var input = multi
+        ? el('textarea', { cls: 'note-input', rows: k === 'details' ? '6' : '3', 'data-key': key, maxlength: String(max), value: drafts[key] || '' })
+        : el('input', { cls: 'note-input one-line', type: 'text', 'data-key': key, maxlength: String(max), value: drafts[key] || '' });
+      input.addEventListener('input', function () { drafts[key] = input.value; });
+      input.addEventListener('keydown', function (ev) { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); save(); } });
+      return el('label', { cls: 'field' }, [el('span', { text: label }), input]);
+    };
+    var clear = function () { ['name', 'summary', 'details', 'reason'].forEach(function (k) { delete drafts['plan:' + n.id + ':' + k]; }); planEdit = null; };
+    var save = function () {
+      var body = { action: 'edit', plan: n.id };
+      var any = false;
+      ['name', 'summary', 'details', 'reason'].forEach(function (k) {
+        if (k === 'reason' && !setAside) return;
+        var v = drafts['plan:' + n.id + ':' + k];
+        if (v == null) return;
+        if (v.trim() !== (n[k] || '').trim()) { body[k] = v; any = true; }
+      });
+      if (!any) { clear(); render(); return; }
+      if (body.name != null && !body.name.trim()) { noteError = 'An approach needs a name.'; render(); return; }
+      api(body, clear, '/api/plan');
+    };
+    return el('div', { cls: 'plan-form' }, [
+      field('name', 'Name', false, 120),
+      field('summary', 'Summary', true, 2000),
+      field('details', 'How it works', true, 20000),
+      setAside ? field('reason', 'Why it was set aside', true, 2000) : null,
+      el('div', { cls: 'note-actions' }, [
+        el('span', { cls: 'hint', text: 'The agent sees the corrected text. Ctrl+Enter saves.' }),
+        el('button', { cls: 'btn small', type: 'button', text: 'Cancel', onclick: function () { clear(); noteError = ''; render(); } }),
+        el('button', { cls: 'btn primary small', type: 'button', text: busy ? 'Saving…' : 'Save', onclick: save }),
+      ]),
+    ]);
   }
 
   function drawPanel(st) {
@@ -1057,10 +1123,15 @@ window.VIEW_TOKEN = null;
       return box;
     }
     var status = st.status[n.id] || n.status;
+    var fixBtn = CAN_EDIT && planEdit !== n.id
+      ? el('button', { cls: 'textbtn fix-text', type: 'button', text: 'Correct the text', title: 'Fix this approach\'s name, summary, how it works, or why it was set aside',
+        onclick: function () { planEdit = n.id; noteError = ''; ['name', 'summary', 'details', 'reason'].forEach(function (k) { drafts['plan:' + n.id + ':' + k] = n[k] || ''; }); render(); } })
+      : null;
     box.appendChild(el('div', { cls: 'section' }, [
-      el('div', { cls: 'status-row' }, [statusPill(status), el('span', { cls: 'nid', text: '#' + n.id }), st.current === n.id ? el('span', { cls: 'here', text: 'In use now' }) : null]),
-      el('div', { cls: 'title', text: n.name }),
-      n.summary ? el('p', { cls: 'summary', text: n.summary }) : null,
+      el('div', { cls: 'status-row' }, [statusPill(status), el('span', { cls: 'nid', text: '#' + n.id }), st.current === n.id ? el('span', { cls: 'here', text: 'In use now' }) : null, fixBtn]),
+      planEdit === n.id ? planForm(n) : el('div', { cls: 'title', text: n.name }),
+      planEdit !== n.id && n.summary ? el('p', { cls: 'summary', text: n.summary }) : null,
+      planEdit === n.id ? errorLine() : null,
       hint(MEANS[status] || ''),
     ]));
 
@@ -1079,7 +1150,7 @@ window.VIEW_TOKEN = null;
     box.appendChild(section('Your notes', CAN_EDIT ? (mine.length ? null : 'Write down anything you want to remember about this approach.') : (mine.length ? null : 'No notes in this copy.'), [
       mine.length ? el('ul', { cls: 'notes' }, mine.map(function (x) { return noteItem(x, false); })) : null,
       noteForm('add:plan:' + n.id, n.id, 'Add a note about this approach'),
-      errorLine(),
+      planEdit === n.id ? null : errorLine(),
     ]));
 
     if (n.reason && status !== 'chosen' && status !== 'proposed') box.appendChild(section('Why the agent moved on', null, [el('p', { cls: 'callout', text: n.reason })]));
@@ -1092,7 +1163,7 @@ window.VIEW_TOKEN = null;
     box.appendChild(section('Saved copies of the code', 'Taken from git when the agent started and stopped using this approach, so the code can be put back to either point later.',
       [el('dl', { cls: 'kv' }, cpRow('When it started', n.checkpoints.start).concat(cpRow('When it was left', n.checkpoints.end)))]));
     box.appendChild(section('What happened', null, [el('ul', { cls: 'hist' }, n.history.map(function (h) {
-      return el('li', {}, [el('span', { cls: 'ev-name', text: h.event === 'chosen' ? 'Started using it' : h.event === 'note' ? 'Agent note' : h.event }), h.note ? el('span', { cls: 'muted', text: ': ' + h.note }) : null, el('span', { cls: 'when', text: fmt(h.at) })]);
+      return el('li', {}, [el('span', { cls: 'ev-name', text: h.event === 'chosen' ? 'Started using it' : h.event === 'note' ? 'Agent note' : h.event === 'edited' ? 'Text corrected' : h.event }), h.note ? el('span', { cls: 'muted', text: ': ' + h.note }) : null, el('span', { cls: 'when', text: fmt(h.at) })]);
     }))]));
     return box;
   }
@@ -1199,6 +1270,22 @@ window.VIEW_TOKEN = null;
   // ----- the files table, with each file's record of going stale -----
   function watched(r) { return r.status !== 'unwatched'; }
   function outOfDate(r) { return r.status !== 'current' && r.status !== 'unwatched'; }
+  // A file with no entries in the stale log. The log only covers the time
+  // since it began, so say that, not "never".
+  function noStale(since) {
+    var why = since ? 'The stale log began ' + fmt(since) + '. Anything before that was not recorded.' : 'Nothing recorded yet.';
+    return el('span', { cls: 'muted none-yet', title: why }, [
+      el('span', { text: 'None logged' }),
+      el('span', { cls: 'last', text: since ? 'Not tracked before ' + fmt(since) : 'Not tracked yet' })]);
+  }
+
+  // "12 before tracking, 3 made since", plus older commits that a merge brought in.
+  function commitCount(all, before) {
+    var merged = before.filter(function (c) { return c.merged; }).length;
+    var since = all.length - before.length;
+    return before.length + ' before tracking' + (merged ? ' (' + merged + ' merged in later)' : '') + (since ? ', ' + since + ' made since' : '');
+  }
+
   function times(n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; }
   var STALE_WHAT = {
     modified: 'Edited', whitespace: 'Only spacing changed', 'outside-range': 'Edited outside the part it read',
@@ -1229,7 +1316,12 @@ window.VIEW_TOKEN = null;
         el('span', { cls: 'count', text: bits.join('; ') })]),
       hintBar('"Changed" means the file was edited after the agent read it, so the agent\'s copy is out of date. stale-context warns the agent before it relies on that copy. "Went stale" keeps a record of each time, even after the agent re-reads the file.'),
     ]);
-    if (!f.rows.length) { box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' })); return box; }
+    var web = webList(f.web || []);
+    if (!f.rows.length) {
+      box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' }));
+      if (web) box.appendChild(web);
+      return box;
+    }
     var body = el('tbody', {});
     f.rows.forEach(function (r) {
       var s = r.stale || { count: 0, events: [] };
@@ -1239,7 +1331,7 @@ window.VIEW_TOKEN = null;
           title: open ? 'Hide when it went stale' : 'Show when it went stale',
           onclick: function () { openFile = open ? null : r.path; render(); } }, [
           el('span', { cls: 'n', text: times(s.count) }), el('span', { cls: 'last', text: 'last ' + fmt(s.last) })])
-        : el('span', { cls: 'muted', text: 'Never' });
+        : noStale(f.logSince);
       body.appendChild(el('tr', { cls: open ? 'open' : '' }, [
         el('td', {}, [el('span', { cls: 'badge ' + r.status, text: STATUS_WORD[r.status] || r.status })]),
         el('td', { cls: 'path mono', text: r.path }),
@@ -1258,7 +1350,21 @@ window.VIEW_TOKEN = null;
       el('thead', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'File' }), el('th', { text: 'Went stale' }), el('th', { text: 'What it read' })])]),
       body,
     ])]));
+    if (web) box.appendChild(web);
     return box;
+  }
+
+  // Pages read with WebFetch. Shown as text, not links: they are only a record.
+  function webList(list) {
+    if (!list.length) return null;
+    return el('div', { cls: 'web-reads' }, [
+      el('h3', { text: 'Read from the web' }),
+      el('p', { cls: 'muted small', text: 'Pages the agent read. A page can change without stale-context knowing, so these are a record only, not watched.' }),
+      el('ul', {}, list.map(function (w) {
+        return el('li', {}, [el('span', { cls: 'mono url', text: w.url }),
+          el('span', { cls: 'when', text: fmt(w.at) + (w.count > 1 ? ' · ' + times(w.count) : '') })]);
+      })),
+    ]);
   }
 
   function legend() {

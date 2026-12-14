@@ -349,6 +349,26 @@ function commitsBefore(dir, baseline) {
   }
 }
 
+// Git keeps whole seconds: a commit in the same second as the start is not
+// counted as older than it.
+function startSecond(h) {
+  return Math.floor(Number(h.baseline.at) / 1000) * 1000;
+}
+
+/**
+ * Was this commit made before tracking started? Also right for history saved
+ * by older versions, which counted merged-in older commits as new.
+ */
+export function madeBefore(c, h) {
+  return !!(c && (c.before || (h && h.baseline && Number(c.at) < startSecond(h))));
+}
+
+/** Commits split into before tracking and since, oldest-first order kept. */
+export function splitCommits(h) {
+  const all = (h && h.commits) || [];
+  return { before: all.filter((c) => madeBefore(c, h)), after: all.filter((c) => !madeBefore(c, h)) };
+}
+
 export function hasHistory(data) {
   return !!(data.history && data.history.baseline);
 }
@@ -363,7 +383,13 @@ export function catchUp(data, dir, { now = Date.now(), commits = 60 } = {}) {
   const fresh = !h.baseline;
   if (fresh) h.baseline = takeBaseline(dir, { now });
   const earlier = commitsBefore(dir, h.baseline);
-  h.commits = gitCommits(dir, commits).map((c) => ({ ...c, before: earlier ? earlier.has(c.sha) : c.at <= h.baseline.at }));
+  h.commits = gitCommits(dir, commits).map((c) => {
+    const reached = earlier ? earlier.has(c.sha) : false;
+    const old = c.at < startSecond(h);
+    // A commit made before tracking but brought in later by a merge is not
+    // work done since tracking started: it counts as before, marked merged.
+    return { ...c, before: reached || old, ...(earlier && !reached && old ? { merged: true } : {}) };
+  });
   h.summary = readProjectNotes(dir);
   h.caughtUpAt = now;
   data.history = h;
@@ -384,7 +410,7 @@ function summaryLines(sum, { each = 5 } = {}) {
 function cpShort(cp) {
   if (!cp) return 'not a git repository, so no code checkpoint';
   if (cp.error) return `code checkpoint not saved (${cp.error})`;
-  return `code saved as ${cp.commit.slice(0, 8)}${cp.branch ? ` on ${cp.branch}` : ''}`;
+  return `code saved as copy ${cp.commit.slice(0, 8)} (kept apart, not on any branch${cp.branch ? `; taken while on ${cp.branch}` : ''})`;
 }
 
 /** Report after a catch-up run, for the CLI and the tools. */
@@ -395,7 +421,7 @@ export function catchUpText(res, dir) {
   lines.push(res.fresh
     ? `Tracking starts now (${fmtDate(b.at)} UTC): snapshot of ${b.files} file(s)${b.truncated ? ` (first ${MAX_FILES} only)` : ''}, ${cpShort(b.checkpoint)}.`
     : `Tracking started ${fmtDate(b.at)} UTC. History read again.`);
-  const before = h.commits.filter((c) => c.before);
+  const before = splitCommits(h).before;
   lines.push(before.length ? `Read ${before.length} earlier commit(s) from git.` : 'No earlier git commits found.');
   lines.push(h.summary.sources.length ? `Read notes from ${h.summary.sources.join(', ')}.` : 'No HANDOVER.md, README or TODO file found.');
   if (!findFile(planRoot(dir), HANDOVER_NAMES)) {
@@ -413,14 +439,15 @@ export function historyText(data, dir) {
   const lines = [`Tracking started ${fmtDate(h.baseline.at)} UTC (${cpShort(h.baseline.checkpoint)}).`];
   lines.push(...summaryLines(h.summary, { each: 10 }));
   if (h.summary.sources.length) lines.push(`(from ${h.summary.sources.join(', ')})`);
-  const before = h.commits.filter((c) => c.before);
-  const after = h.commits.filter((c) => !c.before);
+  const { before, after } = splitCommits(h);
+  const merged = before.filter((c) => c.merged).length;
   if (before.length) {
     lines.push('Commits before tracking (newest first):');
     for (const c of before.slice(0, 25)) lines.push(`  ${c.sha.slice(0, 8)} ${fmtDate(c.at).slice(0, 10)} ${c.subject}`);
     if (before.length > 25) lines.push(`  (${before.length - 25} older)`);
   }
-  if (after.length) lines.push(`Commits since tracking started: ${after.length}.`);
+  if (after.length) lines.push(`Commits made since tracking started: ${after.length}.`);
+  if (merged) lines.push(`${merged} older commit(s) made before tracking came in later through a merge; they are listed with the earlier commits, not counted as new work.`);
   const since = changedSinceStart(dir);
   if (since) {
     const n = since.added.length + since.changed.length + since.removed.length;
@@ -435,7 +462,7 @@ export function historyBriefing(data) {
   if (!hasHistory(data)) return null;
   const h = data.history;
   const s = h.summary || emptySummary();
-  const before = (h.commits || []).filter((c) => c.before);
+  const before = splitCommits(h).before;
   if (!s.goal && !s.done.length && !s.inProgress.length && !s.next.length && !before.length) return null;
   const lines = [`[project history] This project was already under way when tracking started (${fmtDate(h.baseline.at)} UTC).`];
   lines.push(...summaryLines(s, { each: 4 }));
@@ -476,10 +503,17 @@ export function historyView(data, dir) {
     files: Number(h.baseline.files) || 0,
     checkpoint: cp && !cp.error && cp.commit ? { commit: String(cp.commit).slice(0, 8), branch: cp.branch ? str(cp.branch, 200) : null } : null,
     summary: { title: str(s.title, 120), goal: str(s.goal, ITEM_MAX * 2), done: arr(s.done), decisions: arr(s.decisions), inProgress: arr(s.inProgress), next: arr(s.next), sources: arr(s.sources) },
-    commits: (h.commits || []).slice(0, 60).map((c) => ({
-      sha: String(c.sha).slice(0, 8), at: Number(c.at) || 0, subject: str(c.subject),
-      files: Number(c.files) || 0, ins: Number(c.ins) || 0, del: Number(c.del) || 0, before: !!c.before,
-    })).reverse(), // oldest first, for the bar
+    // Oldest first, for the bar, with every commit made before tracking
+    // ahead of the marker (merged-in older commits included).
+    commits: (() => {
+      const { before, after } = splitCommits({ ...h, commits: (h.commits || []).slice(0, 60) });
+      const one = (c) => ({
+        sha: String(c.sha).slice(0, 8), at: Number(c.at) || 0, subject: str(c.subject),
+        files: Number(c.files) || 0, ins: Number(c.ins) || 0, del: Number(c.del) || 0,
+        before: madeBefore(c, h), merged: !!c.merged,
+      });
+      return [...before.map(one).reverse(), ...after.map(one).reverse()];
+    })(),
     since: since ? {
       count: since.added.length + since.changed.length + since.removed.length,
       changed: since.changed.length, added: since.added.length, removed: since.removed.length,

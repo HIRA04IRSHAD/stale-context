@@ -8,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { loadPlans, planRoot, STATUSES, withPlans, addNote, editNote, deleteNote } from './plans.js';
+import { loadPlans, planRoot, STATUSES, withPlans, addNote, editNote, deleteNote, editPlan } from './plans.js';
 import { loadConfig } from './config.js';
 import { projectSessions, loadState } from './store.js';
 import { statusReport, staleSummary } from './tracker.js';
@@ -93,7 +93,7 @@ export function staleLogRows(sessions) {
  */
 export function fileRows(cwd) {
   const sessions = projectSessions(cwd);
-  if (!sessions.length) return { session: null, rows: [], staleTotal: 0 };
+  if (!sessions.length) return { session: null, rows: [], staleTotal: 0, logSince: null, web: [] };
   const st = sessions[0];
   const state = loadState(st.sessionId, st.cwd || cwd);
   const cfg = loadConfig(state.cwd || cwd);
@@ -107,7 +107,14 @@ export function fileRows(cwd) {
   const gone = Object.keys(log).filter((p) => !shown.has(p)).sort((a, b) => log[b].last - log[a].last);
   for (const p of gone) rows.push({ path: str(p, 400), status: 'unwatched', seen: '', size: null, stale: log[p] });
   const staleTotal = Object.values(log).reduce((n, s) => n + s.count, 0);
-  return { session: { updatedAt: state.updatedAt }, rows, staleTotal };
+  // The earliest time any kept session began its stale log: before this,
+  // nothing was recorded, so "no entries" must not read as "never stale".
+  const starts = sessions.map((x) => Number(x.staleLogSince)).filter((n) => n > 0);
+  const logSince = starts.length ? Math.min(...starts) : null;
+  const web = (Array.isArray(state.web) ? state.web : []).slice(0, 30)
+    .filter((w) => w && typeof w.url === 'string' && /^https?:\/\//.test(w.url))
+    .map((w) => ({ url: str(w.url, 300), at: Number(w.at) || 0, count: Number(w.count) || 1 }));
+  return { session: { updatedAt: state.updatedAt }, rows, staleTotal, logSince, web };
 }
 
 /** Everything the page needs, with only plain values (no paths outside the project). */
@@ -222,6 +229,7 @@ export function serveView(cwd, { port = 0, host = '127.0.0.1' } = {}) {
   // web page from anywhere else cannot add, change or delete notes.
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer((req, res) => {
+    server.lastSeen = Date.now(); // for the auto-started viewer's idle stop
     const addr = server.address();
     const okHosts = new Set([`127.0.0.1:${addr.port}`, `localhost:${addr.port}`, `[::1]:${addr.port}`]);
     if (!okHosts.has(String(req.headers.host || '').toLowerCase())) {
@@ -229,8 +237,8 @@ export function serveView(cwd, { port = 0, host = '127.0.0.1' } = {}) {
       res.end('Forbidden');
       return;
     }
-    if (req.method === 'POST' && req.url === '/api/notes') {
-      handleNotes(cwd, req, res, token, okHosts);
+    if (req.method === 'POST' && (req.url === '/api/notes' || req.url === '/api/plan')) {
+      handlePost(cwd, req, res, token, okHosts, req.url === '/api/plan' ? planAction : noteAction);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -273,26 +281,53 @@ export function serveView(cwd, { port = 0, host = '127.0.0.1' } = {}) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
+      server.lastSeen = Date.now();
       const p = server.address().port;
       resolve({ server, port: p, url: `http://127.0.0.1:${p}/` });
     });
   });
 }
 
-const NOTE_BODY_MAX = 16 * 1024;
+const BODY_MAX = 32 * 1024;
 
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(JSON.stringify(obj));
 }
 
+/** POST /api/notes: { action: "add" | "edit" | "delete", plan, id, text }. */
+function noteAction(data, msg) {
+  if (msg.action === 'add') {
+    const plan = msg.plan == null || msg.plan === '' ? null : Number(msg.plan);
+    if (plan != null && !Number.isInteger(plan)) throw new Error('That plan id is not a number.');
+    return addNote(data, { plan, text: msg.text });
+  }
+  if (msg.action === 'edit') return editNote(data, msg.id, msg.text);
+  if (msg.action === 'delete') return deleteNote(data, msg.id);
+  throw new Error('Unknown action.');
+}
+
+/** POST /api/plan: { action: "edit", plan, name?, summary?, details?, reason? }. */
+function planAction(data, msg) {
+  if (msg.action !== 'edit') throw new Error('Unknown action.');
+  const id = Number(msg.plan);
+  if (!Number.isInteger(id)) throw new Error('That plan id is not a number.');
+  const opts = {};
+  for (const k of ['name', 'summary', 'details', 'reason']) {
+    if (msg[k] == null) continue;
+    if (typeof msg[k] !== 'string') throw new Error(`The ${k} must be text.`);
+    opts[k] = msg[k];
+  }
+  return editPlan(data, id, opts).node;
+}
+
 /**
- * POST /api/notes with JSON { action: "add" | "edit" | "delete", plan, id, text }.
- * Needs the page's secret in the x-stale-context-token header (a custom
- * header, so other sites' pages cannot send it), JSON content, and, when the
- * browser names one, an Origin on this computer.
+ * A change sent from the page. Needs the page's secret in the
+ * x-stale-context-token header (a custom header, so other sites' pages cannot
+ * send it), JSON content, and, when the browser names one, an Origin on this
+ * computer.
  */
-function handleNotes(cwd, req, res, token, okHosts) {
+function handlePost(cwd, req, res, token, okHosts, action) {
   const origin = req.headers.origin;
   if (origin && !okHosts.has(String(origin).toLowerCase().replace(/^http:\/\//, ''))) return sendJson(res, 403, { error: 'Not allowed from another site.' });
   const given = String(req.headers['x-stale-context-token'] || '');
@@ -306,26 +341,17 @@ function handleNotes(cwd, req, res, token, okHosts) {
   req.on('data', (c) => {
     if (tooBig) return;
     body += c;
-    if (body.length > NOTE_BODY_MAX) { tooBig = true; body = ''; }
+    if (body.length > BODY_MAX) { tooBig = true; body = ''; }
   });
   req.on('end', () => {
-    if (tooBig) return sendJson(res, 413, { error: 'That note is too long.' });
+    if (tooBig) return sendJson(res, 413, { error: 'That is too long.' });
     let msg;
     try { msg = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'That was not valid JSON.' }); }
     if (!msg || typeof msg !== 'object') return sendJson(res, 400, { error: 'Nothing to do.' });
     const dir = projectOf(cwd);
     try {
-      const note = withPlans(dir, (data) => {
-        if (msg.action === 'add') {
-          const plan = msg.plan == null || msg.plan === '' ? null : Number(msg.plan);
-          if (plan != null && !Number.isInteger(plan)) throw new Error('That plan id is not a number.');
-          return addNote(data, { plan, text: msg.text });
-        }
-        if (msg.action === 'edit') return editNote(data, msg.id, msg.text);
-        if (msg.action === 'delete') return deleteNote(data, msg.id);
-        throw new Error('Unknown action.');
-      });
-      sendJson(res, 200, { ok: true, note: { id: note.id }, data: viewData(cwd) });
+      const done = withPlans(dir, (data) => action(data, msg));
+      sendJson(res, 200, { ok: true, note: { id: done.id }, data: viewData(cwd) });
     } catch (err) {
       sendJson(res, 400, { error: str(err.message, 300) });
     }

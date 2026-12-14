@@ -2,7 +2,7 @@
 import readline from 'node:readline';
 import { loadConfig } from './config.js';
 import { loadState, saveState, withLock, latestSession } from './store.js';
-import { withPlans, recoveredNote, addPlan, choosePlan, updatePlan, treeText, showText, restorePlan, STATUSES, fmtDate } from './plans.js';
+import { withPlans, recoveredNote, addPlan, choosePlan, updatePlan, editPlan, treeText, showText, restorePlan, STATUSES, fmtDate } from './plans.js';
 import { catchUp, catchUpText, historyText, restoreHistory } from './history.js';
 import { refreshHandover, handoverText } from './handover.js';
 import {
@@ -93,6 +93,21 @@ export const TOOLS = [
     },
   },
   {
+    name: 'plan_edit',
+    description: 'Correct a plan\'s text when it is wrong or out of date: rename it, or replace its summary, details, or the reason it was set aside. Use this when the user asks to fix how a plan is written down.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        plan: { type: 'string', description: 'Plan id or name.' },
+        name: { type: 'string', description: 'New name.' },
+        summary: { type: 'string', description: 'Replaces the summary.' },
+        details: { type: 'string', description: 'Replaces the details.' },
+        reason: { type: 'string', description: 'Replaces why it was set aside (failed, dropped or tried plans).' },
+      },
+      required: ['plan'],
+    },
+  },
+  {
     name: 'plan_tree',
     description: 'Show the plan tree: every approach, its variations, status, and why it was set aside.',
     inputSchema: { type: 'object', properties: {} },
@@ -170,7 +185,9 @@ export function callTool(name, args = {}, cwd = process.cwd()) {
     case 'stale_status':
       return withSession(cwd, (state, cfg) => {
         const rows = statusReport(state, cfg);
-        if (!rows.length) return 'No files tracked yet in this session.';
+        const web = (state.web || []).slice(0, 10).map((w) => `  ${w.url}  (${fmtDate(w.at)} UTC${w.count > 1 ? `, ${w.count} times` : ''})`);
+        const webPart = web.length ? ['Read from the web (pages are not watched for changes):', ...web] : [];
+        if (!rows.length) return ['No files tracked yet in this session.', ...webPart].join('\n');
         const stale = rows.filter((r) => r.status !== 'current').length;
         const log = staleSummary(state, { keep: 1 });
         const went = (p) => {
@@ -178,7 +195,7 @@ export function callTool(name, args = {}, cwd = process.cwd()) {
           return s ? `, went stale ${s.count === 1 ? 'once' : `${s.count} times`}, last ${fmtDate(s.last)} UTC` : '';
         };
         return [`${rows.length} file(s) tracked, ${stale} not current:`,
-          ...rows.map((r) => `  ${r.status.padEnd(14)} ${r.path}  (seen: ${r.seen}${went(r.path)})`)].join('\n');
+          ...rows.map((r) => `  ${r.status.padEnd(14)} ${r.path}  (seen: ${r.seen}${went(r.path)})`), ...webPart].join('\n');
       });
     case 'stale_check':
       return withSession(cwd, (state, cfg) => checkAndReport(state, cfg) || 'Every file you read is still current.');
@@ -223,6 +240,12 @@ export function callTool(name, args = {}, cwd = process.cwd()) {
       return plans(cwd, (data) => {
         const n = updatePlan(data, args.plan, args);
         return `Updated #${n.id} "${n.name}".\n\n${treeText(data)}`;
+      });
+    case 'plan_edit':
+      if (!args.plan) throw new Error('plan is required');
+      return plans(cwd, (data) => {
+        const { node, changed } = editPlan(data, args.plan, args);
+        return changed.length ? `Corrected #${node.id} "${node.name}": ${changed.join(', ')}.\n\n${treeText(data)}` : `Nothing to change on #${node.id} "${node.name}".`;
       });
     case 'plan_tree':
       return plans(cwd, (data) => treeText(data));

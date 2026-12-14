@@ -117,7 +117,7 @@ test('the live viewer saves notes only for its own page', async () => {
     const bad = await req(port, '/api/notes', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'add', text: '' }) });
     assert.equal(bad.status, 400);
     assert.match(JSON.parse(bad.body).error, /needs some text/);
-    const big = await req(port, '/api/notes', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'add', text: 'x'.repeat(20000) }) });
+    const big = await req(port, '/api/notes', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'add', text: 'x'.repeat(40000) }) });
     assert.equal(big.status, 413);
 
     // The export carries the notes but no key.
@@ -149,4 +149,35 @@ test('the note command adds a note from the terminal', () => {
   const out = execFileSync(process.execPath, [bin, 'note', '--plan', 'LRU', 'Check', 'memory', 'use'], { cwd: proj, env, encoding: 'utf8' });
   assert.match(out, /Saved note #1 on plan #2/);
   assert.equal(loadPlans(proj).userNotes[0].text, 'Check memory use');
+});
+
+test('a plan\'s text can be corrected from the viewer, the command line and the MCP tool', async () => {
+  const { proj } = twoPlans();
+  const { server, port } = await serveView(proj);
+  try {
+    const page = await req(port, '/');
+    const token = page.body.match(/window\.VIEW_TOKEN = "([0-9a-f]{48})";/)[1];
+    const ok = { 'content-type': 'application/json', 'x-stale-context-token': token };
+    const body = JSON.stringify({ action: 'edit', plan: 2, name: 'LRU cache in memory', summary: 'Keep the last 500 reads' });
+    assert.equal((await req(port, '/api/plan', { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, 403);
+    const r = await req(port, '/api/plan', { method: 'POST', headers: ok, body });
+    assert.equal(r.status, 200);
+    const n = JSON.parse(r.body).data.nodes.find((x) => x.id === 2);
+    assert.equal(n.name, 'LRU cache in memory');
+    assert.equal(n.summary, 'Keep the last 500 reads');
+    const bad = await req(port, '/api/plan', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'edit', plan: 2, name: 'Redis cache' }) });
+    assert.equal(bad.status, 400);
+    assert.match(JSON.parse(bad.body).error, /already exists/);
+    assert.equal((await req(port, '/api/plan', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'edit', plan: 'x' }) })).status, 400);
+    assert.equal((await req(port, '/api/plan', { method: 'POST', headers: ok, body: JSON.stringify({ action: 'edit', plan: 2, summary: 5 }) })).status, 400);
+  } finally {
+    server.close();
+  }
+  const run = (...a) => execFileSync(process.execPath, [bin, ...a], { cwd: proj, env: { ...process.env, CLAUDE_PROJECT_DIR: proj } }).toString();
+  assert.match(run('rename', '1', 'Redis', 'cache', 'on', 'the', 'server'), /Corrected #1 "Redis cache on the server": name/);
+  assert.match(run('plan-edit', '2', '--details', 'Uses a Map with a size limit'), /details/);
+  assert.equal(loadPlans(proj).nodes[1].details, 'Uses a Map with a size limit');
+  assert.match(callTool('plan_edit', { plan: '2', summary: 'Last 1000 reads' }, proj), /Corrected #2/);
+  assert.match(callTool('plan_edit', { plan: '2', summary: 'Last 1000 reads' }, proj), /Nothing to change/);
+  assert.equal(viewData(proj).events.filter((e) => e.event === 'edited').length, 4);
 });

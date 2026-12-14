@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { runHookCli } from '../src/hook.js';
 import { runMcpServer, callTool } from '../src/mcp.js';
 import { serveView, writeStory } from '../src/view.js';
-import { withPlans, addNote } from '../src/plans.js';
+import { withPlans, addNote, editPlan } from '../src/plans.js';
 import { newHandover } from '../src/handover.js';
 import { hooksBlock, setupProject, removeFromProject, installSkill } from '../src/setup.js';
 import { catchUpProject } from '../src/history.js';
+import { writeViewerRecord, clearViewerRecord, runningViewer, ensureViewer } from '../src/autoview.js';
+import { loadConfig } from '../src/config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const self = path.join(here, 'stale-context.js');
@@ -35,8 +37,11 @@ Commands:
   plans                Show the plan tree for this folder
   plan <name|id>       Show one plan in full
   view [--port N]      Open the plan viewer: prints a link on this computer only
+  view --background    Start it in the background (as sessions do), or show where it runs
   export [file]        Save the project story (tree, replay, details) as one HTML file
-  note [--plan P] <text>  Add your own note to the project, or to plan P (name or id)`;
+  note [--plan P] <text>  Add your own note to the project, or to plan P (name or id)
+  plan-edit <plan> [--name N] [--summary S] [--details D] [--reason R]
+                       Correct a plan's text (each given part replaces the old text)`;
 
 switch (cmd) {
   case 'hook':
@@ -118,8 +123,37 @@ switch (cmd) {
   case 'view': {
     const i = rest.indexOf('--port');
     const port = i >= 0 ? Number(rest[i + 1]) : 0;
-    if (i >= 0 && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error('Usage: stale-context view [--port N]'); process.exit(1); }
-    const { url } = await serveView(process.cwd(), { port });
+    if (i >= 0 && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error('Usage: stale-context view [--port N] [--background]'); process.exit(1); }
+    const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+    if (rest.includes('--auto')) {
+      // Started in the background by a session (see src/autoview.js).
+      if (runningViewer(dir)) process.exit(0);
+      let srv;
+      try {
+        srv = await serveView(dir, { port });
+      } catch {
+        // Its usual port is taken: by this project's viewer that another
+        // session just started, or by something else.
+        await new Promise((r) => setTimeout(r, 600));
+        if (runningViewer(dir)) process.exit(0);
+        srv = await serveView(dir, { port: 0 });
+      }
+      writeViewerRecord(dir, srv.port);
+      const stop = () => { clearViewerRecord(dir); process.exit(0); };
+      process.on('SIGTERM', stop);
+      process.on('SIGINT', stop);
+      process.on('SIGHUP', stop);
+      const idle = Math.max(1, Number(loadConfig(dir).viewerIdleMinutes) || 120) * 60000;
+      setInterval(() => { if (Date.now() - srv.server.lastSeen > idle) stop(); }, Math.min(idle, 60000)).unref?.();
+      break;
+    }
+    if (rest.includes('--background')) {
+      const v = ensureViewer(dir, { viewerPort: port }, { waitMs: 3000 });
+      if (!v) { console.error('The viewer did not start. Try `stale-context view` to see why.'); process.exit(1); }
+      console.log(`${v.started ? 'Plan viewer started' : 'Plan viewer already running'} at ${v.url}`);
+      break;
+    }
+    const { url } = await serveView(dir, { port });
     console.log(`Plan viewer running at ${url}`);
     console.log('Open it in your browser. It only answers this computer and updates by itself. Press Ctrl+C to stop.');
     break;
@@ -137,6 +171,36 @@ switch (cmd) {
     try {
       const n = withPlans(process.env.CLAUDE_PROJECT_DIR || process.cwd(), (d) => addNote(d, { plan, text }));
       console.log(`Saved note #${n.id}${n.plan != null ? ` on plan #${n.plan}` : ' on the project'}.`);
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
+    break;
+  }
+  case 'plan-edit':
+  case 'rename': {
+    // stale-context plan-edit 3 --name "Queue with retries" --summary "..."
+    // stale-context rename 3 New name
+    const opts = {};
+    let plan = null;
+    const words = [];
+    if (cmd === 'rename') {
+      plan = rest[0];
+      opts.name = rest.slice(1).join(' ');
+    } else {
+      for (let k = 0; k < rest.length; k++) {
+        const m = /^--(name|summary|details|reason)$/.exec(rest[k]);
+        if (m) { opts[m[1]] = rest[k + 1] ?? ''; k++; } else words.push(rest[k]);
+      }
+      plan = words.join(' ');
+    }
+    if (!plan || !Object.keys(opts).length || (cmd === 'rename' && !opts.name.trim())) {
+      console.error('Usage: stale-context plan-edit <name|id> [--name N] [--summary S] [--details D] [--reason R]\n       stale-context rename <name|id> <new name>');
+      process.exit(1);
+    }
+    try {
+      const { node, changed } = withPlans(process.env.CLAUDE_PROJECT_DIR || process.cwd(), (d) => editPlan(d, plan, opts));
+      console.log(changed.length ? `Corrected #${node.id} "${node.name}": ${changed.join(', ')}.` : `Nothing to change on #${node.id} "${node.name}".`);
     } catch (err) {
       console.error(err.message);
       process.exit(1);
