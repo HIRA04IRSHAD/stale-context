@@ -358,6 +358,25 @@ td.path { word-break: break-all; }
 .badge.stale { color: var(--c-failed); background: var(--t-failed); }
 .badge.deleted { color: var(--muted); background: var(--t-dropped); }
 .badge.moved, .badge.binary, .badge.large, .badge.whitespace, .badge.outside-range { color: var(--c-proposed); background: var(--t-proposed); }
+.badge.unwatched { color: var(--muted); background: var(--t-dropped); }
+
+/* ---------- the stale log in the files table ---------- */
+.stale-cell { white-space: nowrap; }
+.stale-n {
+  display: inline-flex; align-items: baseline; gap: 8px; background: var(--t-failed); color: var(--c-failed);
+  border: 1px solid transparent; border-radius: 999px; padding: 3px 12px; font: 600 12.5px var(--sans); cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+.stale-n .last { color: var(--muted); font-weight: 500; font-size: 12px; }
+.stale-n:hover, .stale-n.on { border-color: var(--c-failed); }
+.stale-n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+tr.open td { background: var(--hover); }
+tr.stale-detail td { padding: 4px 24px 16px; background: var(--hover); }
+tbody tr.stale-detail:hover td { background: var(--hover); }
+.stale-list { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--t-failed); display: flex; flex-direction: column; gap: 7px; }
+.stale-list li { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.stale-list .when { font: 12px var(--mono); color: var(--muted); min-width: 120px; }
+.muted.small { font-size: 12px; margin: 8px 0 0 16px; }
 
 footer { margin-top: 28px; color: var(--faint); font-size: 12.5px; text-align: center; }
 

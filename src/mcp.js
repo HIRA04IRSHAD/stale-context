@@ -2,11 +2,11 @@
 import readline from 'node:readline';
 import { loadConfig } from './config.js';
 import { loadState, saveState, withLock, latestSession } from './store.js';
-import { withPlans, recoveredNote, addPlan, choosePlan, updatePlan, treeText, showText, restorePlan, STATUSES } from './plans.js';
+import { withPlans, recoveredNote, addPlan, choosePlan, updatePlan, treeText, showText, restorePlan, STATUSES, fmtDate } from './plans.js';
 import { catchUp, catchUpText, historyText, restoreHistory } from './history.js';
 import { refreshHandover, handoverText } from './handover.js';
 import {
-  statusReport, fullDiff, checkAndReport, statsReport, resolvePath, relPath,
+  statusReport, fullDiff, checkAndReport, statsReport, resolvePath, relPath, staleSummary,
 } from './tracker.js';
 
 const VERSION = '0.1.0';
@@ -172,8 +172,13 @@ export function callTool(name, args = {}, cwd = process.cwd()) {
         const rows = statusReport(state, cfg);
         if (!rows.length) return 'No files tracked yet in this session.';
         const stale = rows.filter((r) => r.status !== 'current').length;
+        const log = staleSummary(state, { keep: 1 });
+        const went = (p) => {
+          const s = log[p];
+          return s ? `, went stale ${s.count === 1 ? 'once' : `${s.count} times`}, last ${fmtDate(s.last)} UTC` : '';
+        };
         return [`${rows.length} file(s) tracked, ${stale} not current:`,
-          ...rows.map((r) => `  ${r.status.padEnd(14)} ${r.path}  (seen: ${r.seen})`)].join('\n');
+          ...rows.map((r) => `  ${r.status.padEnd(14)} ${r.path}  (seen: ${r.seen}${went(r.path)})`)].join('\n');
       });
     case 'stale_check':
       return withSession(cwd, (state, cfg) => checkAndReport(state, cfg) || 'Every file you read is still current.');

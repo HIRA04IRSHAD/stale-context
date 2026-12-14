@@ -19,6 +19,7 @@
   var noteError = '';
   var busy = false;
   var histPick = null;   // short id of the commit picked in the history bar
+  var openFile = null;   // path whose stale log is open in the files table
   var helpOpen = true;
   try { helpOpen = window.localStorage.getItem('stale-context-help') !== 'hidden'; } catch (e) { /* storage off */ }
   // Light or dark: your choice is remembered; until you pick, it follows the computer.
@@ -412,6 +413,7 @@
       ['Click a card', 'See why the agent picked it or moved on, which files it changed, and add your own notes.'],
       ['Replay', 'Press play or drag the slider under the tree to watch the plans grow step by step. The end button brings you back to now.'],
       ['Before tracking', 'The history bar shows how the project got here: its goal, what was done and the git commits before stale-context started watching.'],
+      ['Went stale', 'In the files table, each file keeps a record of every time it changed under the agent, even after the agent re-read it. Click the count to see when.'],
     ];
     return el('section', { cls: 'help panel' }, [
       el('div', { cls: 'help-title' }, [el('h2', { text: 'New here? A quick guide' })]),
@@ -432,8 +434,9 @@
     });
     var cur = st.current != null ? byId(st.current) : null;
     var left = count.tried + count.failed + count.dropped;
-    var rows = (data.files && data.files.rows) || [];
-    var changed = rows.filter(function (r) { return r.status !== 'current'; }).length;
+    var rows = ((data.files && data.files.rows) || []).filter(watched);
+    var changed = rows.filter(outOfDate).length;
+    var staleTotal = (data.files && data.files.staleTotal) || 0;
     function tile(ic, tone, k, v, sub, vcls) {
       return el('div', { cls: 'stat' }, [
         el('span', { cls: 'stat-icon ' + tone }, [icon(ic)]),
@@ -468,7 +471,7 @@
       tile('tree', 'peach', 'Approaches considered', String(total), count.proposed ? count.proposed + ' still waiting to be tried' : 'None waiting to be tried'),
       tile('layers', 'sand', 'Moved on from', String(left), left ? leftBits.join(', ') : 'Nothing set aside yet'),
       tile('file', changed ? 'rose' : 'sage', 'Files out of date', rows.length ? String(changed) : 'None tracked', rows.length
-        ? 'Changed after the agent read them, of ' + plural(rows.length, 'file', 'files') + ' read'
+        ? 'Changed after the agent read them, of ' + plural(rows.length, 'file', 'files') + ' read' + (staleTotal ? '. Went stale ' + times(staleTotal) + ' in all' : '')
         : 'Appears once the agent reads files', changed ? 'warn' : ''),
       tile('note', 'amber', 'Your notes', String(data.notes.length), data.notes.length ? 'Saved with the plan tree' : (CAN_EDIT ? 'Add one on any approach' : 'None in this copy')),
     ]);
@@ -728,24 +731,66 @@
     return box;
   }
 
+  // ----- the files table, with each file's record of going stale -----
+  function watched(r) { return r.status !== 'unwatched'; }
+  function outOfDate(r) { return r.status !== 'current' && r.status !== 'unwatched'; }
+  function times(n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; }
+  var STALE_WHAT = {
+    modified: 'Edited', whitespace: 'Only spacing changed', 'outside-range': 'Edited outside the part it read',
+    deleted: 'Deleted', moved: 'Moved', binary: 'Changed (not a text file)', large: 'Changed (too big to compare)',
+  };
+  var STALE_HOW = {
+    warned: 'The agent was warned.',
+    'edit-stopped': 'An edit on the old copy was stopped.',
+    reread: 'The agent re-read it before a warning went out.',
+  };
+  var STATUS_WORD = { stale: 'changed', current: 'up to date', unwatched: 'not watched now', 'outside-range': 'changed elsewhere', whitespace: 'spacing only' };
+  function staleLine(e) {
+    var what = STALE_WHAT[e.type] || 'Changed';
+    if (e.type === 'moved' && e.to) what += ' to ' + e.to;
+    if (e.added != null && (e.added || e.removed)) what += ' (' + (e.added ? '+' + e.added : '') + (e.added && e.removed ? ', ' : '') + (e.removed ? '-' + e.removed : '') + ' lines)';
+    return el('li', {}, [el('span', { cls: 'when', text: fmt(e.at) }), el('span', { text: what + '. ' + (STALE_HOW[e.how] || 'The agent was told.') })]);
+  }
   function drawFiles() {
     var f = data.files || { rows: [] };
-    var changed = f.rows.filter(function (r) { return r.status !== 'current'; }).length;
+    var now = f.rows.filter(watched);
+    var changed = now.filter(outOfDate).length;
+    var total = f.staleTotal || 0;
+    var bits = [];
+    if (now.length) bits.push(plural(now.length, 'file', 'files') + ' in its latest session, ' + changed + ' out of date');
+    if (total) bits.push('went stale ' + times(total) + ' in all');
     var box = el('section', { cls: 'panel files', id: 'files' }, [
       el('div', { cls: 'panel-head' }, [el('h2', { text: 'Files the agent read' }),
-        el('span', { cls: 'count', text: f.rows.length ? plural(f.rows.length, 'file', 'files') + ' in its latest session, ' + changed + ' out of date' : '' })]),
-      hintBar('"Changed" means the file was edited after the agent read it, so the agent\'s copy is out of date. stale-context warns the agent before it relies on that copy.'),
+        el('span', { cls: 'count', text: bits.join('; ') })]),
+      hintBar('"Changed" means the file was edited after the agent read it, so the agent\'s copy is out of date. stale-context warns the agent before it relies on that copy. "Went stale" keeps a record of each time, even after the agent re-reads the file.'),
     ]);
     if (!f.rows.length) { box.appendChild(el('p', { cls: 'pad muted', text: 'No files tracked yet. They appear once the agent reads files with the hooks turned on.' })); return box; }
-    var body = el('tbody', {}, f.rows.map(function (r) {
-      return el('tr', {}, [
-        el('td', {}, [el('span', { cls: 'badge ' + r.status, text: r.status === 'stale' ? 'changed' : r.status === 'current' ? 'up to date' : r.status })]),
+    var body = el('tbody', {});
+    f.rows.forEach(function (r) {
+      var s = r.stale || { count: 0, events: [] };
+      var open = openFile === r.path && s.count > 0;
+      var staleCell = s.count
+        ? el('button', { cls: 'stale-n' + (open ? ' on' : ''), type: 'button', 'aria-expanded': open ? 'true' : 'false',
+          title: open ? 'Hide when it went stale' : 'Show when it went stale',
+          onclick: function () { openFile = open ? null : r.path; render(); } }, [
+          el('span', { cls: 'n', text: times(s.count) }), el('span', { cls: 'last', text: 'last ' + fmt(s.last) })])
+        : el('span', { cls: 'muted', text: 'Never' });
+      body.appendChild(el('tr', { cls: open ? 'open' : '' }, [
+        el('td', {}, [el('span', { cls: 'badge ' + r.status, text: STATUS_WORD[r.status] || r.status })]),
         el('td', { cls: 'path mono', text: r.path }),
-        el('td', { cls: 'when', text: r.seen }),
-      ]);
-    }));
+        el('td', { cls: 'stale-cell' }, [staleCell]),
+        el('td', { cls: 'when', text: r.seen || '' }),
+      ]));
+      if (open) {
+        var shown = s.events || [];
+        body.appendChild(el('tr', { cls: 'stale-detail' }, [el('td', { colspan: '4' }, [
+          el('ul', { cls: 'stale-list' }, shown.map(staleLine)),
+          s.count > shown.length ? el('p', { cls: 'muted small', text: 'Showing the latest ' + shown.length + ' of ' + s.count + '.' }) : null,
+        ])]));
+      }
+    });
     box.appendChild(el('div', { cls: 'scroll' }, [el('table', {}, [
-      el('thead', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'File' }), el('th', { text: 'Last read' })])]),
+      el('thead', {}, [el('tr', {}, [el('th', { text: 'Status' }), el('th', { text: 'File' }), el('th', { text: 'Went stale' }), el('th', { text: 'What it read' })])]),
       body,
     ])]));
     return box;

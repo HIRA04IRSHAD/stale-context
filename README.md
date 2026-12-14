@@ -50,6 +50,7 @@ A visual walkthrough is in [docs/explainer.html](docs/explainer.html) (open it i
 | You lose track of what was tried in a long session | The plan viewer draws the whole tree and can replay it step by step |
 | You add it to a project that is already half done and it starts empty | It reads the git history, README, TODO and HANDOVER.md, so the agent and the viewer know what came before |
 | You switch to another agent and have to explain everything again | HANDOVER.md says where things stand, in plain markdown any agent can read, and is refreshed after every session |
+| Once the agent re-reads a file, there is no sign it was ever out of date | A stale log keeps every time a file changed under the agent, so you can look back and see which files keep changing and when |
 
 It also counts what it saved you: notes sent, full re-reads avoided, edits stopped and an estimate of tokens saved.
 
@@ -145,7 +146,7 @@ After `install-skill`, type `/stale-context` in Claude Code, with or without a w
 | `/stale-context plans` | Shows the plan tree |
 | `/stale-context plan Redis cache` | Shows one approach in full (name or number) |
 | `/stale-context note Demo is on Friday` | Saves your note on the project |
-| `/stale-context status` | Files the agent read and whether each is still current |
+| `/stale-context status` | Files the agent read, whether each is still current, and how often each went stale |
 | `/stale-context stats` | Tokens saved and other counts |
 | `/stale-context export` | Saves the whole story as one HTML file |
 | `/stale-context off` | Turns it off in this project (plans and notes are kept) |
@@ -206,6 +207,7 @@ It is ordinary markdown with no tool-specific parts, so Cursor, Codex, another C
 - **Deletes, renames, moves, branch switches.** A deleted file is reported as deleted. A file that turns up elsewhere with the same content is reported as moved, and tracking follows it. A git branch switch is named in the note.
 - **Size cap.** Each file's diff is cut at 40 lines and the whole note at 6000 characters, with a pointer to `stale_diff` for the rest.
 - **Context resets.** When Claude Code clears or summarizes the conversation, tracking starts over, since the agent no longer holds those files.
+- **Stale log.** Every time a file the agent read changes under it, the time, the kind of change (edited, only spacing, deleted, moved, and lines added and removed) and what happened (the agent was warned, an edit on the old copy was stopped, or the agent re-read the file before a warning went out) are recorded. The record stays after the agent re-reads the file and after a context reset, so you can look back later. `stale_status` and the viewer show, per file, how many times it went stale and when. Each session keeps its latest 500 entries; old sessions go after `keepDays`.
 - **Repeat-read blocking (off by default).** With `blockRedundantReads: true`, a re-read of lines that have not changed is stopped once with a note that they are still in context. Asking a second time goes through.
 - **Fast.** Each hook run takes well under 0.1 s with dozens of files tracked, because unchanged files are skipped by size and modified time before any hashing.
 
@@ -239,8 +241,8 @@ Open the link in your browser. It is one page, no sidebar, and it updates itself
 - **Tree.** Each approach is a card coloured by status (green in use now, amber suggested, purple tried, red failed, grey dropped). Lines go down to variations; dashed arrows show borrowed ideas.
 - **Click an approach** for its summary, what it was built on, why it was left, the files changed under it, its code checkpoints, its history and your notes.
 - **Replay.** Drag the slider or press play to watch the tree grow from the first idea to now. A banner tells you when you are looking at an earlier step, with a button back to now. The "How it was built" list tells the same story in sentences.
-- **Files the agent read**, each marked up to date or changed.
-- **Export story** saves one HTML file with everything built in, notes included. It opens anywhere without the tool. Notes cannot be changed in it.
+- **Files the agent read**, each marked up to date or changed, with a **Went stale** column: how many times the file changed under the agent and when it last did, counted across this project's sessions. Click the count to see each time, what changed and whether the agent was warned. A file that went stale earlier but is not being watched now (deleted, moved, or only read in an earlier session) still shows, marked "not watched now".
+- **Export story** saves one HTML file with everything built in, notes and the stale log included. It opens anywhere without the tool. Notes cannot be changed in it.
 
 Try it without a project: `node scripts/demo.js` (or `npm run demo`) shows a made-up project, and after 20 seconds a new plan appears by itself. Its data stays in `demo-data/`; press Ctrl+C to stop.
 
@@ -327,7 +329,7 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 npm test
 ```
 
-109 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
+118 tests with Node's built-in test runner, no installs. `test/breaks.test.js` holds one test for each problem found by deliberately trying to break the tool.
 
 By hand: in Claude Code, ask the agent to read a file, change that file in your editor, then send any message. The agent gets a note with the change. `node bin/stale-context.js check` shows the same note from a terminal.
 
@@ -359,6 +361,7 @@ src/config.js            settings
 scripts/demo.js          live viewer demo with made-up data
 scripts/sample-story.js  rebuilds docs/sample-story.html
 scripts/sample-history.js  made-up project history for the demo and sample
+scripts/sample-files.js  made-up files table, with a stale log, for the sample
 scripts/test.js          test runner (works the same on Windows)
 docs/explainer.html      visual walkthrough of the whole project
 docs/sample-story.html   an exported story from demo data

@@ -699,6 +699,21 @@
         </div>
       </div>
 
+      <div class="row" style="margin-top:26px; align-items:center">
+        <div class="col" style="flex:2 1 420px">
+          <span class="tag">stale log</span>
+          <p class="hand" style="margin-top:6px">When the agent re-reads a changed file, its copy is up to date again, but stale-context <span class="hl">remembers that it went stale</span>. The files table shows how many times each file changed under the agent, and when. Click the count to see every time: what changed, and whether the agent was warned, an edit on the old copy was stopped, or it re-read the file first. The record outlasts a <b>/clear</b> and counts across sessions.</p>
+        </div>
+        <div class="col">
+          <div class="sticky pink"><pre>api/search.js    up to date
+went stale 3 times, last 13:30
+
+13:30  edited +3      edit stopped
+12:58  edited +1 -1   re-read first
+12:15  edited +6 -2   agent warned</pre></div>
+        </div>
+      </div>
+
       <div class="row" style="margin-top:26px">
         <div class="col">
           <span class="tag">safe by design</span>
@@ -812,7 +827,7 @@
       <p class="hand" style="margin-top:22px">Setup also catches up on a project that is already under way. It keeps everything already in your settings, backs them up once, and refuses to touch a broken file. <b>off</b> removes only stale-context; your plans and notes stay.</p>
 
       <div class="badges" style="justify-content:center; margin-top:40px">
-        <span class="badge">109 tests pass</span>
+        <span class="badge">118 tests pass</span>
         <span class="badge">0 dependencies</span>
         <span class="badge">plain Node 18+</span>
         <span class="badge">about 0.08 s per check</span>

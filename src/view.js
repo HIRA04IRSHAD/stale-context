@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { loadPlans, planRoot, STATUSES, withPlans, addNote, editNote, deleteNote } from './plans.js';
 import { loadConfig } from './config.js';
-import { latestSession, loadState } from './store.js';
-import { statusReport } from './tracker.js';
+import { projectSessions, loadState } from './store.js';
+import { statusReport, staleSummary } from './tracker.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS = path.join(here, 'viewer');
@@ -58,16 +58,56 @@ export function replayEvents(data) {
   return out.map(({ i, seq, ...e }) => e);
 }
 
-/** Files read in the latest session of this project, current or not. */
+const STALE_KEEP = 10;
+
+/** Every session's stale log in this project, merged per file. */
+export function staleLogRows(sessions) {
+  const merged = {};
+  for (const st of sessions) {
+    const sum = staleSummary(st, { keep: STALE_KEEP });
+    for (const [rel, s] of Object.entries(sum)) {
+      const m = merged[rel] || (merged[rel] = { count: 0, last: 0, events: [] });
+      m.count += s.count;
+      m.last = Math.max(m.last, s.last);
+      m.events.push(...s.events);
+    }
+  }
+  for (const m of Object.values(merged)) {
+    m.events.sort((a, b) => b.at - a.at);
+    m.events = m.events.slice(0, STALE_KEEP).map((e) => {
+      const out = { at: e.at, type: str(e.type, 40), how: str(e.how, 40) };
+      if (e.added != null) out.added = e.added;
+      if (e.removed != null) out.removed = e.removed;
+      if (e.to) out.to = str(e.to, 400);
+      return out;
+    });
+  }
+  return merged;
+}
+
+/**
+ * Files read in the latest session of this project, current or not, each
+ * with how many times it went stale (from every session kept for this
+ * project). Files that went stale before but are not watched now are listed
+ * too, as "not watched".
+ */
 export function fileRows(cwd) {
-  const st = latestSession(cwd);
-  if (!st) return { session: null, rows: [] };
+  const sessions = projectSessions(cwd);
+  if (!sessions.length) return { session: null, rows: [], staleTotal: 0 };
+  const st = sessions[0];
   const state = loadState(st.sessionId, st.cwd || cwd);
   const cfg = loadConfig(state.cwd || cwd);
+  const log = staleLogRows(sessions);
+  const none = { count: 0, last: null, events: [] };
   const rows = statusReport(state, cfg).map((r) => ({
     path: str(r.path, 400), status: r.status, seen: str(r.seen, 200), size: r.size,
+    stale: log[r.path] || none,
   }));
-  return { session: { updatedAt: state.updatedAt }, rows };
+  const shown = new Set(rows.map((r) => r.path));
+  const gone = Object.keys(log).filter((p) => !shown.has(p)).sort((a, b) => log[b].last - log[a].last);
+  for (const p of gone) rows.push({ path: str(p, 400), status: 'unwatched', seen: '', size: null, stale: log[p] });
+  const staleTotal = Object.values(log).reduce((n, s) => n + s.count, 0);
+  return { session: { updatedAt: state.updatedAt }, rows, staleTotal };
 }
 
 /** Everything the page needs, with only plain values (no paths outside the project). */

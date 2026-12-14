@@ -27,7 +27,7 @@ Commands:
                        block; --print shows it instead of writing
   install-skill        Install the /stale-context skill for Claude Code
   init                 Print the settings.json hooks block and the MCP add command
-  status               Files read in the latest session and whether each is current
+  status               Files read in the latest session, whether each is current, and how often each went stale
   check                Check now and print the note the agent would get
   diff <path>          Full diff for one file
   stats                Tokens saved and other counts

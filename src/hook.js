@@ -47,8 +47,11 @@ export function handleHook(input) {
         // The agent's context was wiped or summarized: it no longer holds
         // the files it read, so start tracking from scratch.
         const stats = state.stats;
+        const staleLog = state.staleLog;
         state = newState(sessionId, cwd);
         state.stats = { ...stats, resets: (stats.resets || 0) + 1 };
+        // The record of when files went stale is history, not context: keep it.
+        if (Array.isArray(staleLog)) state.staleLog = staleLog;
       }
       // Put the plan tree back in front of the agent (new session, resume,
       // or after its context was cleared or summarized).
@@ -118,7 +121,7 @@ function preToolUse(state, input, cfg) {
     const change = checkFile(state, abs, cfg);
     if (!change) return null;
     const note = buildNote(state, [{ abs, change }], null, cfg);
-    applyChange(state, abs, change);
+    applyChange(state, abs, change, cfg.guardEdits === 'block' ? 'edit-stopped' : 'warned');
     state.stats.noteChars += note.length;
     if (cfg.guardEdits === 'block') {
       state.stats.editsBlocked++;

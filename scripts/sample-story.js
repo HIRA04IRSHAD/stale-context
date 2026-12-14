@@ -17,6 +17,7 @@ delete process.env.CLAUDE_PROJECT_DIR;
 const { emptyTree, addPlan, choosePlan, updatePlan, addNote, savePlans } = await import('../src/plans.js');
 const { pageHtml, viewData } = await import('../src/view.js');
 const { sampleHistory } = await import('./sample-history.js');
+const { sampleFiles } = await import('./sample-files.js');
 
 // A clock that moves forward a few minutes per step, starting on a weekday morning.
 let clock = Date.UTC(2026, 11, 9, 4, 10);
@@ -78,17 +79,7 @@ addNote(d, { plan: 'LRU plus warm-up on start', text: 'Checked it myself: about 
 Date.now = realNow;
 savePlans(proj, d);
 
-const files = {
-  session: { updatedAt: clock },
-  rows: [
-    { path: 'api/search.js', status: 'current', seen: 'the whole file', size: 4210 },
-    { path: 'api/lru.js', status: 'current', seen: 'the whole file', size: 1890 },
-    { path: 'scripts/top-searches.js', status: 'stale', seen: 'the whole file', size: 760 },
-    { path: 'db/schema.sql', status: 'outside-range', seen: 'lines 1-80', size: 9300 },
-    { path: 'api/cache.js', status: 'deleted', seen: 'the whole file', size: 1220 },
-    { path: 'README.md', status: 'current', seen: 'lines 1-40', size: 3100 },
-  ],
-};
+const files = sampleFiles(clock);
 const data = viewData(proj, { files });
 data.generatedAt = clock;
 const out = path.join(here, '..', 'docs', 'sample-story.html');

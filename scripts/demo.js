@@ -70,6 +70,30 @@ warm.files.push('api/lru.js', 'scripts/top-searches.js');
 tick(11);
 updatePlan(d, 'LRU plus warm-up on start', { note: 'Search now 40 ms on average, all tests pass' });
 savePlans(proj, d);
+
+// A few files the "agent" read, then changed from outside, so the files
+// table has a stale log to show. Uses the real tracker on real files.
+const { newState, saveState } = await import('../src/store.js');
+const { recordRead, checkAndReport } = await import('../src/tracker.js');
+const { loadConfig } = await import('../src/config.js');
+const cfg = loadConfig(proj);
+const put = (rel, text) => { const p = path.join(proj, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return p; };
+const lines = (n, tag) => Array.from({ length: n }, (_, i) => `// ${tag} line ${i + 1}`).join('\n') + '\n';
+const st = newState('demo-session', proj);
+const search = put('api/search.js', lines(40, 'search'));
+const lruFile = put('api/lru.js', lines(20, 'lru'));
+const top = put('scripts/top-searches.js', lines(12, 'top'));
+put('README.md', '# Shop search\n');
+for (const p of [search, lruFile, top, path.join(proj, 'README.md')]) recordRead(st, p, {}, cfg);
+tick(9);
+fs.writeFileSync(search, lines(40, 'search') + '// cache hit counter\n');
+checkAndReport(st, cfg);
+tick(14);
+fs.writeFileSync(search, lines(38, 'search') + '// warm-up list\n');
+checkAndReport(st, cfg);
+tick(6);
+fs.writeFileSync(top, lines(12, 'top').replace('line 3', 'line three'));
+saveState(st);
 Date.now = realNow;
 
 const port = Number(process.argv[2]) || 0;

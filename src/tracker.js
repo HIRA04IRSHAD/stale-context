@@ -154,6 +154,7 @@ export function recordRead(state, abs, { offset, limit } = {}, cfg) {
   let change = null;
   let ranges = newRange;
 
+  let diff = null;
   if (old && old.hash === info.hash) {
     ranges = newRange === 'all' || old.ranges === 'all'
       ? 'all'
@@ -161,6 +162,7 @@ export function recordRead(state, abs, { offset, limit } = {}, cfg) {
   } else if (old && newRange !== 'all') {
     // Partial re-read of a file that changed: parts read earlier may be stale.
     const c = diffAgainst(old, info, cfg);
+    diff = c;
     if (c && c.ops) {
       const mapped = mapRanges(old.ranges, c.ops);
       ranges = normalizeRanges(mapped === 'all' ? 'all' : [...mapped, ...newRange], lines);
@@ -168,6 +170,11 @@ export function recordRead(state, abs, { offset, limit } = {}, cfg) {
       const allNewInRange = addedNewLines(c.ops).every((l) => inRanges(newRange, l));
       if (touched && !allNewInRange && c.type === 'modified') change = c;
     }
+  }
+  if (old && old.hash !== info.hash) {
+    // The file changed since the agent's last look. Keep a record of it even
+    // when this read already brings the agent up to date.
+    logStale(state, abs, change || diff || diffAgainst(old, info, cfg), change ? 'warned' : 'reread');
   }
   state.files[abs] = baselineFrom(info, ranges === 'all' ? 'all' : normalizeRanges(ranges, lines), Date.now());
   if (change) {
@@ -350,6 +357,53 @@ export function checkFile(state, abs, cfg, idx) {
   return diffAgainst(rec, info, cfg);
 }
 
+/** Most stale-log entries kept per session; the oldest go first. */
+export const STALE_LOG_MAX = 500;
+
+/**
+ * Remember that the agent's copy of a file went out of date. The entry stays
+ * after the file is re-read, so you can look back and see when and how often
+ * each file changed under the agent. `how`: "warned" (a note told the agent),
+ * "edit-stopped" (an edit on the old copy was refused), or "reread" (the
+ * agent read the new version before any note went out).
+ */
+export function logStale(state, abs, change, how = 'warned') {
+  if (!change) return;
+  if (!Array.isArray(state.staleLog)) state.staleLog = [];
+  const e = { path: abs, at: Date.now(), type: change.type, how };
+  if (change.type === 'moved' && change.to) e.to = change.to;
+  if (Array.isArray(change.ops)) {
+    const n = diffStats(change.ops);
+    e.added = n.add;
+    e.removed = n.del;
+  }
+  state.staleLog.push(e);
+  if (state.staleLog.length > STALE_LOG_MAX) state.staleLog.splice(0, state.staleLog.length - STALE_LOG_MAX);
+}
+
+/** Per file (relative path): how many times it went stale and when, newest first. */
+export function staleSummary(state, { keep = 10 } = {}) {
+  const out = {};
+  for (const e of Array.isArray(state.staleLog) ? state.staleLog : []) {
+    if (!e || typeof e.path !== 'string') continue;
+    const rel = relPath(state, e.path);
+    const s = out[rel] || (out[rel] = { count: 0, last: 0, events: [] });
+    s.count++;
+    const at = Number(e.at) || 0;
+    if (at > s.last) s.last = at;
+    const ev = { at, type: String(e.type || 'modified'), how: String(e.how || 'warned') };
+    if (Number.isInteger(e.added)) ev.added = e.added;
+    if (Number.isInteger(e.removed)) ev.removed = e.removed;
+    if (typeof e.to === 'string') ev.to = relPath(state, e.to);
+    s.events.push(ev);
+  }
+  for (const k of Object.keys(out)) {
+    out[k].events.sort((a, b) => b.at - a.at);
+    out[k].events = out[k].events.slice(0, keep);
+  }
+  return out;
+}
+
 function countChange(state, change) {
   const s = state.stats;
   s.filesReported++;
@@ -361,10 +415,11 @@ function countChange(state, change) {
 }
 
 /** After the agent has been told, its copy matches the current file. */
-export function applyChange(state, abs, change) {
+export function applyChange(state, abs, change, how = 'warned') {
   const rec = state.files[abs];
   if (!rec) return;
   countChange(state, change);
+  logStale(state, abs, change, how);
   if (change.type === 'deleted') {
     delete state.files[abs];
     return;

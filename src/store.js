@@ -34,6 +34,7 @@ export function newState(sessionId, cwd) {
     git: null,
     files: {},
     pending: {},
+    staleLog: [],
     stats: {
       filesReported: 0,
       noteChars: 0,
@@ -72,6 +73,7 @@ export function loadState(sessionId, cwd) {
     const st = JSON.parse(raw);
     if (st && st.version === 1 && st.files && typeof st.files === 'object') {
       st.pending = st.pending || {};
+      if (!Array.isArray(st.staleLog)) st.staleLog = [];
       st.stats = { ...newState(sessionId, cwd).stats, ...(st.stats || {}) };
       if (cwd && !st.cwd) st.cwd = cwd;
       return st;
@@ -143,32 +145,35 @@ export function getBlob(hash) {
 }
 
 /**
- * The most recently used session in this project (same cwd, or a folder
- * inside it). Never another project's session: its files are not yours.
+ * Every saved session in this project (same cwd, or a folder inside it),
+ * newest first. Never another project's sessions: their files are not yours.
  */
-export function latestSession(cwd) {
-  let best = null;
+export function projectSessions(cwd) {
   const here = path.resolve(cwd || process.cwd());
   let entries = [];
   try {
     entries = fs.readdirSync(sessionsDir()).filter((f) => f.endsWith('.json'));
   } catch {
-    return null;
+    return [];
   }
+  const out = [];
   for (const f of entries) {
     try {
       const st = JSON.parse(fs.readFileSync(path.join(sessionsDir(), f), 'utf8'));
-      if (!st.cwd) continue;
+      if (!st || !st.cwd) continue;
       const theirs = path.resolve(st.cwd);
       const rel = path.relative(theirs, here);
-      if (theirs === here || (rel && !rel.startsWith('..') && !path.isAbsolute(rel))) {
-        if (!best || st.updatedAt > best.updatedAt) best = st;
-      }
+      if (theirs === here || (rel && !rel.startsWith('..') && !path.isAbsolute(rel))) out.push(st);
     } catch {
       // skip broken file
     }
   }
-  return best;
+  return out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+/** The most recently used session in this project. */
+export function latestSession(cwd) {
+  return projectSessions(cwd)[0] || null;
 }
 
 /** Remove old sessions and blobs no session points to. */

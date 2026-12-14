@@ -174,8 +174,8 @@ Do what the user asked for in $ARGUMENTS. With no arguments, run \`status\` and
 - **plan <name or number>**: run \`${run} plan <name or number>\` and summarise it.
 - **note <text>**: run \`${run} note "<text>"\`. For a note on one approach, add
   \`--plan "<name or number>"\` before the text. Use the user's own words.
-- **status**: run \`${run} status\` (files read in this session and whether each is
-  still current).
+- **status**: run \`${run} status\` (files read in this session, whether each is
+  still current, and how many times each went stale and when).
 - **stats**: run \`${run} stats\`.
 - **export**: run \`${run} export\` to save the whole story as one HTML file and
   tell the user where it is.
