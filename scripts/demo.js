@@ -99,10 +99,10 @@ Date.now = realNow;
 const port = Number(process.argv[2]) || 0;
 const { url } = await serveView(proj, { port });
 console.log(`Demo plan viewer running at ${url}`);
-console.log('Open it in your browser. In 20 seconds a new plan appears by itself. Press Ctrl+C to stop.');
+console.log('Open it in your browser. In 20 seconds a new plan is added: press Refresh on the page to see it. Press Ctrl+C to stop.');
 setTimeout(() => {
   const t = loadPlans(proj);
   addPlan(t, { name: 'Search suggestions as you type', under: 'LRU plus warm-up on start', summary: 'Reuse the warm cache to suggest searches' });
   savePlans(proj, t);
-  console.log('Added a new plan: watch the tree update.');
+  console.log('Added a new plan: press Refresh on the page to see it.');
 }, 20000);

@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, homeDir } from './config.js';
 import { shellReads, cleanUrl } from './shellreads.js';
-import { autoViewOn, ensureViewer, runningViewer } from './autoview.js';
 import { loadState, saveState, withLock, maybeGc, newState } from './store.js';
 import { loadPlans, withPlans, briefing, promptNote, noteFile, recoveredNote } from './plans.js';
 import { catchUp, hasHistory, historyBriefing } from './history.js';
@@ -93,18 +92,6 @@ export function handleHook(input) {
         const parts = [recoveredNote(data), historyBriefing(data), briefing(data)].filter(Boolean);
         if (parts.length) out = context('SessionStart', parts.join('\n\n'));
       }
-      // The plan viewer starts by itself, once per project.
-      if (cfg.planTree && autoViewOn(cfg)) {
-        let v = null;
-        try { v = ensureViewer(projectDir(cwd), cfg); } catch { v = null; }
-        if (v && (v.started || source === 'startup' || source === 'resume')) {
-          const say = `stale-context viewer: ${v.url} (this computer only)`;
-          const tell = `[stale-context] The plan viewer for this project is open at ${v.url} (this computer only). Give the user this link if they ask where to see the plan tree or which files went stale.`;
-          out = out || context('SessionStart', '');
-          out.hookSpecificOutput.additionalContext = [out.hookSpecificOutput.additionalContext, tell].filter(Boolean).join('\n\n');
-          out.systemMessage = say;
-        }
-      }
     } else if (event === 'SessionEnd') {
       // Keep HANDOVER.md current for whoever (or whichever agent) comes next.
       if (cfg.planTree && cfg.handover !== 'off') {
@@ -126,10 +113,6 @@ export function handleHook(input) {
         if (pn) notes.push(pn);
       }
       if (notes.length) out = context('UserPromptSubmit', notes.join('\n\n'));
-      // Bring the viewer back if it stopped (idle, or the computer slept).
-      if (cfg.planTree && autoViewOn(cfg) && !runningViewer(projectDir(cwd))) {
-        try { ensureViewer(projectDir(cwd), cfg, { waitMs: 0 }); } catch { /* ignore */ }
-      }
     }
 
     if (state.recovered) {

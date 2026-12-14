@@ -142,7 +142,7 @@ After `install-skill`, type `/stale-context` in Claude Code, with or without a w
 | `/stale-context catchup` | Reads the git history, HANDOVER.md, README and TODO into the project history again |
 | `/stale-context history` | What was done before tracking started, what is in progress and what is next |
 | `/stale-context handover` | Writes HANDOVER.md if there is none (the agent then fills it in), or refreshes it |
-| `/stale-context view` | Gives you the plan viewer's link (it starts by itself with each session) |
+| `/stale-context view` | Starts the plan viewer and gives you its link (it never starts by itself) |
 | `/stale-context rename 3 Queue with retries` | Corrects an approach's name (or ask in words to fix its summary or why it was left) |
 | `/stale-context plans` | Shows the plan tree |
 | `/stale-context plan Redis cache` | Shows one approach in full (name or number) |
@@ -162,7 +162,7 @@ If your Claude Code version does not show skills, run `install-skill --as-comman
 2. Write a first note with the goal: `/stale-context note Goal: login page working by Monday`.
 3. Work as usual. When you and the agent discuss options ("we could use Redis, or Postgres full-text"), the agent logs each as an approach. It is reminded to do this when your messages talk about options.
 4. When something fails, say so ("that didn't work, go back to the Postgres idea"). The agent marks the old plan failed with the reason and gets a briefing on the one it is going back to.
-5. The viewer starts by itself and Claude Code shows its link; `/stale-context view` gives it again. Use it any time to see where things stand, replay how you got there, and add notes.
+5. Run `/stale-context view` when you want to look. It starts the viewer and gives you its link. Use it any time to see where things stand, replay how you got there, and add notes.
 6. At the end, `/stale-context export` gives you one HTML file of the whole story, good for a report or to show someone.
 
 Each project folder gets its own plan tree, so several projects never mix.
@@ -231,19 +231,20 @@ The tree is stored per project in `~/.claude/stale-context/plans/`, so it outliv
 
 ## The plan viewer
 
-**It starts by itself.** When a session starts in a project, the viewer starts in the background (one per project, on this computer only) and Claude Code shows its link, for example `stale-context viewer: http://127.0.0.1:41637/`. The port stays the same for a project, so you can bookmark it. It stops by itself after two hours with nobody looking (`viewerIdleMinutes`), and your next message or session starts it again. Turn this off with `"viewer": "off"`.
+**It runs only when you ask.** Nothing starts the viewer by itself, and the page never checks for changes on a timer. Run `/stale-context view` (or the command below) and it starts in the background with no window (one per project, on this computer only) and gives you its link, for example `http://127.0.0.1:41637/`. The port stays the same for a project, so you can bookmark it. It stops by itself after two hours with nobody using the page (`viewerIdleMinutes`), or straight away with `view --stop`.
 
-To start it by hand:
+From a terminal:
 
 ```
-node bin/stale-context.js view --background   # starts it, or shows where it already runs
+node bin/stale-context.js view --background   # starts it with no window, or shows where it already runs
+node bin/stale-context.js view --stop         # stops the background viewer for this project
 node bin/stale-context.js view                # runs it in this terminal until Ctrl+C
 node bin/stale-context.js view --port 4321
 ```
 
-Open the link in your browser. It is one page, no sidebar, and it updates itself every two seconds while the agent works.
+Open the link in your browser. It is one page, no sidebar. It shows the plan tree as it was when the page loaded (the time is at the top). Press **Refresh** at the top, or reload the page, to see the latest.
 
-- **Light and Dark.** A switch at the top: a warm cream look, or a dark one in near-black and charcoal with cream text and warm gold accents. Your choice is remembered; until you pick, it follows your computer's setting.
+- **Light and Dark.** A switch at the top: a warm cream look, or a dark one in true black with charcoal cards, warm white text, bright gold and bronze accents, gold borders and a soft glow on the approach in use. Your choice is remembered; until you pick, it follows your computer's setting. The details panel on the right stays as tall as the window and scrolls on its own; long text shows a few lines with "Show more".
 - **Help card.** The first time, a short card explains what you are looking at. Hide it with "Got it"; the Help button brings it back. Short hints under each panel, and hovering a colour or label, explain the rest.
 - **History bar.** How the project got here before tracking started: goal, done, in progress and next, and the git commits on a line up to a **Tracking started here** marker. Click a commit for its details. Only commits made after tracking started count as new: an older commit that a merge brings in later sits with the earlier ones, marked "merged in later". With no history yet, it says how to get one.
 - **Overview.** A large card shows the approach in use now, with a bar of how the others went, next to four tiles: approaches considered, approaches moved on from, files out of date, and your notes.
@@ -253,7 +254,7 @@ Open the link in your browser. It is one page, no sidebar, and it updates itself
 - **Files the agent read**, each marked up to date or changed, with a **Went stale** column: how many times the file changed under the agent and when it last did, counted across this project's sessions. Click the count to see each time, what changed and whether the agent was warned. A file that went stale earlier but is not being watched now (deleted, moved, or only read in an earlier session) still shows, marked "not watched now". The "What it read" column says when a file was read by a shell command or a search, and pages read from the web are listed under the table.
 - **Export story** saves one HTML file with everything built in, notes and the stale log included. It opens anywhere without the tool. Notes cannot be changed in it.
 
-Try it without a project: `node scripts/demo.js` (or `npm run demo`) shows a made-up project, and after 20 seconds a new plan appears by itself. Its data stays in `demo-data/`; press Ctrl+C to stop.
+Try it without a project: `node scripts/demo.js` (or `npm run demo`) shows a made-up project. After 20 seconds it adds a new plan: press Refresh to see it. Its data stays in `demo-data/`; press Ctrl+C to stop.
 
 ## Your notes
 
@@ -316,9 +317,8 @@ Put any of these in `.stale-context.json` in the project, or in `~/.claude/stale
 | `handover` | `"update"` | At session end: `"update"` refreshes the block in an existing HANDOVER.md, `"create"` also writes one if missing, `"off"` does nothing |
 | `historyCommits` | `60` | Git commits read into the history |
 | `watchShellReads` | `true` | Watch files read by shell commands and the Grep tool, and list web pages read |
-| `viewer` | `"auto"` | `"auto"` starts the viewer with each session; `"off"` leaves it to `view` |
-| `viewerPort` | `0` | Port for the auto-started viewer; `0` picks one per project that stays the same |
-| `viewerIdleMinutes` | `120` | The auto-started viewer stops after this long with nobody looking |
+| `viewerPort` | `0` | Port for `view --background`; `0` picks one per project that stays the same |
+| `viewerIdleMinutes` | `120` | A background viewer stops after this long with nobody using the page |
 
 Example `.stale-context.json`:
 
@@ -331,7 +331,8 @@ State lives in `~/.claude/stale-context/` (set the `STALE_CONTEXT_HOME` environm
 ## Safety and privacy
 
 - **Nothing leaves your computer.** stale-context makes no network requests. Web page addresses the agent read are stored without the part after `?`. The viewer loads no web fonts, scripts or images.
-- **The viewer only answers your own computer.** It listens on `127.0.0.1` and refuses requests that name any other host. Apart from saving notes and plan text corrections it only answers reads, and saving needs a secret key made fresh each time the viewer starts, so another website open in your browser cannot add or change anything. The auto-started viewer is a small background process that stops by itself; its address is kept in `~/.claude/stale-context/viewers/`.
+- **The viewer only answers your own computer.** It listens on `127.0.0.1` and refuses requests that name any other host. Apart from saving notes and plan text corrections it only answers reads, and saving needs a secret key made fresh each time the viewer starts, so another website open in your browser cannot add or change anything. A background viewer is a small process you start with `view`; it stops by itself, or with `view --stop`, and its address is kept in `~/.claude/stale-context/viewers/`.
+- **Nothing runs behind your back.** The viewer starts only when you ask, the page fetches new data only when you press Refresh, and nothing polls in a loop. The hooks run git only for something that is happening: catching up on a project's history the first time, a checkpoint when a plan changes, and refreshing HANDOVER.md at session end. Every program stale-context starts (git, the background viewer) starts hidden, so no console or PowerShell window pops up on Windows.
 - **Text is shown as text.** Plan names and notes are never treated as HTML, so something typed in chat cannot run code in the page.
 - **Your files are only written when you ask.** The one file stale-context writes in your project is HANDOVER.md: when you run `handover`, and at session end only if the file already exists (or you set `"handover": "create"`). It changes only the marked block and keeps your line endings.
 - **Your code is safe.** Checkpoints use their own git refs and a temporary index; your branch, HEAD and staged changes are never touched. Restoring code always shows a preview first, needs `confirm: true`, makes a safety checkpoint, never overwrites git-ignored files, and can be undone.
@@ -372,8 +373,8 @@ src/history.js           catch-up: starting snapshot, git history, README/TODO/H
 src/handover.js          writing and refreshing HANDOVER.md
 src/checkpoint.js        git checkpoints for plans (own refs, temporary index)
 src/git.js               current branch from .git/HEAD
-src/view.js              plan viewer: local server, live data, story export
-src/autoview.js          starting the viewer by itself with each session
+src/view.js              plan viewer: local server, data on Refresh, story export
+src/autoview.js          running the viewer in the background when you ask
 src/viewer/              the viewer page's script and styles
 src/config.js            settings
 scripts/demo.js          live viewer demo with made-up data

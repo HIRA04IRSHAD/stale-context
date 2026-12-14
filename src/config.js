@@ -42,13 +42,11 @@ export const DEFAULTS = {
   // Watch files the agent reads with shell commands (cat, head, tail, grep,
   // Get-Content...) and list web pages it reads with WebFetch.
   watchShellReads: true,
-  // The plan viewer: "auto" starts it in the background with each session
-  // (one per project, on this computer only); "off" leaves it to
-  // `stale-context view`.
-  viewer: 'auto',
-  // Port for the auto-started viewer; 0 picks one per project that stays the same.
+  // The plan viewer never starts by itself: you start it with
+  // `stale-context view` (or /stale-context view).
+  // Port for `stale-context view --background`; 0 picks one per project that stays the same.
   viewerPort: 0,
-  // The auto-started viewer stops after this many minutes with nobody looking.
+  // A viewer started with --background stops after this many minutes with nobody using the page.
   viewerIdleMinutes: 120,
 };
 

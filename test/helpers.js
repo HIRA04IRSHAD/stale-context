@@ -5,8 +5,6 @@ import path from 'node:path';
 // Keep tests from finding a git repo above the temp folder (for example a home
 // folder that is itself a repo): neither git nor findGitDir looks at or above it.
 process.env.GIT_CEILING_DIRECTORIES = os.tmpdir();
-// Tests do not start background viewers unless a test turns this back on.
-process.env.STALE_CONTEXT_AUTOVIEW = '0';
 
 /**
  * Whether this computer lets us make symlinks. Windows only allows it with

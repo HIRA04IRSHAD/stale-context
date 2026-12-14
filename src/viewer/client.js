@@ -11,7 +11,10 @@
   var atEnd = true;
   var selected = null;
   var playing = null;
-  var live = true;
+  var live = true;        // false once Refresh finds the viewer stopped
+  var refreshing = false; // a Refresh is on its way
+  var refreshMsg = '';    // what the last Refresh found, shown for a moment
+  var refreshTimer = null;
   var lastJson = null;
   var drafts = {};       // unsaved note text, by form key
   var editing = null;    // id of the note being edited
@@ -22,6 +25,7 @@
   var histPick = null;   // short id of the commit picked in the history bar
   var openFile = null;   // path whose stale log is open in the files table
   var helpOpen = true;
+  var opened = {};       // long texts in the details panel opened with "Show more"
   try { helpOpen = window.localStorage.getItem('stale-context-help') !== 'hidden'; } catch (e) { /* storage off */ }
   // Light or dark: your choice is remembered; until you pick, it follows the computer.
   var theme = null;
@@ -35,6 +39,7 @@
     var root = document.documentElement;
     if (!root) return;
     if (theme) root.setAttribute('data-theme', theme); else root.removeAttribute('data-theme');
+    root.setAttribute('data-look', shownTheme());
   }
   function setTheme(t) {
     theme = t;
@@ -43,6 +48,12 @@
     render();
   }
   applyTheme();
+  try {
+    var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    var follow = function () { if (!theme) { applyTheme(); render(); } };
+    if (mq && mq.addEventListener) mq.addEventListener('change', follow);
+    else if (mq && mq.addListener) mq.addListener(follow);
+  } catch (e) { /* no media queries */ }
   var SVGNS = 'http://www.w3.org/2000/svg';
 
   var STATUSES = ['chosen', 'proposed', 'tried', 'failed', 'dropped'];
@@ -69,6 +80,7 @@
     clock: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm-.7 3h1.4v3.7l2.6 1.6-.7 1.2-3.3-2z',
     sun: 'M8 4.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2zM7.3 0h1.4v2.4H7.3zm0 13.6h1.4V16H7.3zM0 7.3h2.4v1.4H0zm13.6 0H16v1.4h-2.4zM2 3l1-1 1.7 1.7-1 1zm9.3 9.3 1-1L14 13l-1 1zM2 13l1.7-1.7 1 1L3 14zm9.3-9.3L13 2l1 1-1.7 1.7z',
     moon: 'M6.4 1.2a6.9 6.9 0 1 0 8.4 8.4A5.6 5.6 0 0 1 6.4 1.2z',
+    refresh: 'M8 2a6 6 0 0 1 5.6 3.9l1.3-.7v4.2l-3.7-2 1.2-.6A4.6 4.6 0 1 0 12.6 9h1.4A6 6 0 1 1 8 2z',
     arrow: 'M8.6 3.4 13.2 8l-4.6 4.6-1-1L10.5 8.7H2.8V7.3h7.7L7.6 4.4z',
     flag: 'M3 1h1.5v14H3zM5.5 2h8l-2 3 2 3h-8z',
     help: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm.9 11.2H7.1v-1.7h1.8zm1.6-5.6c-.3.5-.8.9-1.3 1.2-.4.3-.5.5-.5 1v.3H7.1v-.4c0-.8.3-1.3 1-1.8.5-.3.8-.6.8-1.1 0-.5-.4-.8-.9-.8-.6 0-1 .4-1 1H5.2C5.3 3.9 6.4 3 8 3c1.6 0 2.8.9 2.8 2.3 0 .5-.1.9-.3 1.3z',
@@ -104,6 +116,10 @@
     var d = new Date(ms);
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' +
       d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  function clock(ms) {
+    if (!ms) return 'now';
+    return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   }
   function byId(id) {
     for (var i = 0; i < data.nodes.length; i++) if (data.nodes[i].id === id) return data.nodes[i];
@@ -384,8 +400,13 @@
       el('button', { cls: 'btn ghost' + (helpOpen ? ' on' : ''), type: 'button', 'aria-pressed': helpOpen ? 'true' : 'false', title: helpOpen ? 'Hide the quick guide' : 'Show a quick guide to this page', onclick: function () { setHelp(!helpOpen); } }, [icon('help'), 'Help']),
     ]);
     if (MODE === 'live') {
-      actions.appendChild(el('span', { cls: 'chip ' + (live ? 'live' : 'off'), title: live ? 'This page checks for changes every 2 seconds.' : 'The viewer has stopped. Start it again with the view command.' },
-        [el('span', { cls: 'dot' }), live ? 'Live' : 'Viewer stopped']));
+      actions.appendChild(el('span', { cls: 'chip ' + (live ? 'fresh' : 'off'), 'aria-live': 'polite',
+        title: live ? 'This page shows the plan tree as it was at this time. It never checks by itself: press Refresh to see the latest.' : 'The viewer has stopped. Start it again with /stale-context view, then reload this page.' },
+        [el('span', { cls: 'dot' }), live ? (refreshMsg || 'As of ' + clock(data.generatedAt)) : 'Viewer stopped']));
+      var rb = { cls: 'btn ghost refresh' + (refreshing ? ' busy' : ''), type: 'button',
+        title: 'Load the latest plan tree, notes and files. The page only updates when you press this or reload it.', onclick: refresh };
+      if (refreshing) rb.disabled = 'disabled';
+      actions.appendChild(el('button', rb, [icon('refresh'), refreshing ? 'Refreshing' : 'Refresh']));
       actions.appendChild(el('a', { cls: 'btn primary', href: '/export', title: 'Download everything here, notes included, as one HTML file you can share' }, [icon('download'), 'Export story']));
     } else {
       actions.appendChild(el('span', { cls: 'chip snap', title: 'A saved copy. It does not update.' }, [el('span', { cls: 'dot' }), 'Saved copy, ' + fmt(data.generatedAt)]));
@@ -410,7 +431,8 @@
   function helpCard() {
     if (!helpOpen) return null;
     var items = [
-      ['What this shows', 'Every approach your coding agent considered for this project, and which one it is using now.'],
+      ['What this shows', 'Every approach your coding agent considered for this project, and which one it is using now.' +
+        (MODE === 'live' ? ' The page never updates by itself: press Refresh at the top to see the latest.' : '')],
       ['Reading the tree', 'Each card is one approach. A line down means "built on top of". A dashed blue arrow means "borrowed an idea from". The colour shows how it went.'],
       ['Click a card', 'See why the agent picked it or moved on, which files it changed, and add your own notes.'],
       ['Replay', 'Press play or drag the slider under the tree to watch the plans grow step by step. The end button brings you back to now.'],
@@ -625,6 +647,19 @@
     ]);
   }
 
+  // Long text in the details panel shows its first few lines; "Show more" opens the rest.
+  function longText(key, cls, text) {
+    var lines = String(text).split('\n').length;
+    var long = text.length > 300 || lines > 5;
+    if (!long) return [el('div', { cls: cls, text: text })];
+    var open = !!opened[key];
+    return [
+      el('div', { cls: cls + (open ? '' : ' clamped'), text: text }),
+      el('button', { cls: 'textbtn more', type: 'button', text: open ? 'Show less' : 'Show more', 'aria-expanded': open ? 'true' : 'false',
+        onclick: function () { if (open) delete opened[key]; else opened[key] = true; render(); } }),
+    ];
+  }
+
   function drawPanel(st) {
     var box = el('aside', { cls: 'panel inspector' });
     var n = selected != null ? byId(selected) : null;
@@ -633,6 +668,7 @@
       box.appendChild(section('Details', null, [el('p', { cls: 'muted', text: 'Click an approach in the tree to see its details and add notes.' })]));
       return box;
     }
+    box.setAttribute('data-plan', String(n.id));
     var status = st.status[n.id] || n.status;
     var fixBtn = CAN_EDIT && planEdit !== n.id
       ? el('button', { cls: 'textbtn fix-text', type: 'button', text: 'Correct the text', title: 'Fix this approach\'s name, summary, how it works, or why it was set aside',
@@ -664,8 +700,8 @@
       planEdit === n.id ? null : errorLine(),
     ]));
 
-    if (n.reason && status !== 'chosen' && status !== 'proposed') box.appendChild(section('Why the agent moved on', null, [el('p', { cls: 'callout', text: n.reason })]));
-    if (n.details) box.appendChild(section('How it works', null, [el('div', { cls: 'details', text: n.details })]));
+    if (n.reason && status !== 'chosen' && status !== 'proposed') box.appendChild(section('Why the agent moved on', null, longText('reason:' + n.id, 'callout', n.reason)));
+    if (n.details) box.appendChild(section('How it works', null, longText('details:' + n.id, 'details', n.details)));
     var kids = data.nodes.filter(function (c) { return c.parent === n.id; });
     if (kids.length) box.appendChild(section('Built on top of this', 'Approaches that started from this one. Click one to open it.', [el('ul', {}, kids.map(planLink))]));
     box.appendChild(section('Files the agent changed', 'While this approach was in use.', [n.files.length
@@ -889,6 +925,8 @@
     var scrollTree = document.querySelector('.tree-wrap');
     var keep = scrollTree ? [scrollTree.scrollLeft, scrollTree.scrollTop] : null;
     var lists = Array.prototype.map.call(document.querySelectorAll('.scroll'), function (s) { return s.scrollTop; });
+    var oldPanel = document.querySelector('.inspector');
+    var panelKeep = oldPanel ? [oldPanel.getAttribute('data-plan'), oldPanel.scrollTop] : null;
     // Keep typing undisturbed when the page redraws.
     var active = document.activeElement;
     var focusKey = active && active.getAttribute ? active.getAttribute('data-key') : null;
@@ -920,6 +958,8 @@
     var t = document.querySelector('.tree-wrap');
     if (t && keep) { t.scrollLeft = keep[0]; t.scrollTop = keep[1]; }
     Array.prototype.forEach.call(document.querySelectorAll('.scroll'), function (s, i) { if (lists[i] != null) s.scrollTop = lists[i]; });
+    var newPanel = document.querySelector('.inspector');
+    if (newPanel && panelKeep && newPanel.getAttribute('data-plan') === panelKeep[0]) newPanel.scrollTop = panelKeep[1];
     if (focusKey && /^[a-z0-9:]+$/.test(focusKey)) {
       var back = document.querySelector('[data-key="' + focusKey + '"]');
       if (back) { back.focus(); try { back.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text box */ } }
@@ -935,25 +975,33 @@
     if (editing != null && !data.notes.some(function (x) { return x.id === editing; })) editing = null;
   }
 
-  function poll() {
+  // The page updates only when you ask: press Refresh (or reload the page).
+  // Nothing here checks the server on a timer.
+  function refresh() {
+    if (MODE !== 'live' || refreshing) return;
+    refreshing = true; refreshMsg = '';
+    render();
     fetch('/data.json', { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('bad');
       return r.json();
     }).then(function (d) {
       if (!d.notes) d.notes = [];
       var key = JSON.stringify([d.nodes, d.current, d.events, d.files, d.notes, d.history]);
-      if (!live) { live = true; render(); }
-      if (key === lastJson) return;
+      var same = key === lastJson;
+      refreshing = false; live = true;
       setData(d);
+      refreshMsg = same ? 'Nothing new, ' + clock(d.generatedAt) : 'Updated ' + clock(d.generatedAt);
       render();
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(function () { refreshTimer = null; refreshMsg = ''; render(); }, 4000);
     }).catch(function () {
-      if (live) { live = false; render(); }
+      refreshing = false; live = false;
+      render();
     });
   }
 
   render();
   if (MODE === 'live') {
     lastJson = JSON.stringify([data.nodes, data.current, data.events, data.files, data.notes, data.history]);
-    setInterval(poll, 2000);
   }
 })();

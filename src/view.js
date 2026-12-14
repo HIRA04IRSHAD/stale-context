@@ -176,7 +176,7 @@ const CSP = [
 ].join('; ');
 
 /**
- * The page. mode "live" polls the server for new data; mode "story" has the
+ * The page. mode "live" fetches new data only when you press Refresh; mode "story" has the
  * data built in and needs nothing else.
  */
 export function pageHtml(data, mode = 'live', { token = null } = {}) {
@@ -229,7 +229,7 @@ export function serveView(cwd, { port = 0, host = '127.0.0.1' } = {}) {
   // web page from anywhere else cannot add, change or delete notes.
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer((req, res) => {
-    server.lastSeen = Date.now(); // for the auto-started viewer's idle stop
+    server.lastSeen = Date.now(); // for the background viewer's idle stop
     const addr = server.address();
     const okHosts = new Set([`127.0.0.1:${addr.port}`, `localhost:${addr.port}`, `[::1]:${addr.port}`]);
     if (!okHosts.has(String(req.headers.host || '').toLowerCase())) {

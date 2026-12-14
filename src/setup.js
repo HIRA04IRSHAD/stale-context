@@ -167,11 +167,12 @@ Do what the user asked for in $ARGUMENTS. With no arguments, run \`status\` and
   bottom; stale-context rewrites it at the end of each session. Then run
   \`${run} catchup\` so the history uses it. If the file already existed, it
   only refreshes the marked block; offer to update the sections above it too.
-- **view**: the viewer starts by itself with each session (the setting
-  \`viewer\` turns that off). Run \`${run} view --background\` and give the user
-  the link it prints: it starts the viewer if it is not running, or prints the
-  link of the one that is. The page only answers this computer, and it stops
-  by itself after two hours with no visits.
+- **view**: the viewer never starts by itself; it runs only when the user
+  asks. Run \`${run} view --background\` and give the user the link it prints:
+  it starts the viewer with no window if it is not running, or prints the link
+  of the one that is. The page only answers this computer and updates only
+  when the user presses Refresh or reloads it. It stops by itself after two
+  hours with no use; \`${run} view --stop\` stops it sooner.
 - **plans**: run \`${run} plans\` and show the tree.
 - **plan <name or number>**: run \`${run} plan <name or number>\` and summarise it.
 - **rename <plan> <new name>**: run \`${run} rename <plan> "<new name>"\`. To

@@ -1,11 +1,19 @@
+// The viewer runs only when the user asks for it, and the page never checks
+// for changes by itself: nothing starts programs in the background on its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { sandbox } from './helpers.js';
 import { handleHook } from '../src/hook.js';
-import { runningViewer, stablePort, viewerFile, ensureViewer, autoViewOn } from '../src/autoview.js';
-import { loadConfig } from '../src/config.js';
+import { runningViewer, stablePort, viewerFile, ensureViewer } from '../src/autoview.js';
+import { pageHtml } from '../src/view.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN = path.join(root, 'bin', 'stale-context.js');
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -17,55 +25,68 @@ function get(url) {
   });
 }
 
-function stop(v) {
-  try { process.kill(v.pid, 'SIGTERM'); } catch { /* gone */ }
-}
-
-test('the viewer starts by itself at session start, once per project, and tells the user where', async () => {
-  const sb = sandbox();
-  process.env.STALE_CONTEXT_AUTOVIEW = '1';
-  let v;
+test('sessions and messages never start the viewer, even with the old "viewer": "auto" setting', () => {
+  const sb = sandbox({ viewer: 'auto', planTree: true });
+  process.env.STALE_CONTEXT_AUTOVIEW = '1'; // the old switch does nothing now
   try {
-    const ev = (source) => handleHook({ hook_event_name: 'SessionStart', session_id: 's-' + source, cwd: sb.proj, source });
-    const out = ev('startup');
-    v = runningViewer(sb.proj);
-    assert.ok(v, 'a viewer is running');
-    assert.equal(v.port, stablePort(sb.proj), 'the same port for this project each time');
-    assert.match(out.systemMessage, new RegExp(`stale-context viewer: http://127\\.0\\.0\\.1:${v.port}/`));
-    assert.match(out.hookSpecificOutput.additionalContext, /plan viewer for this project is open/);
-    const page = await get(v.url + 'data.json');
-    assert.equal(page.status, 200);
-    // A second session reuses it.
-    const again = ev('resume');
-    assert.equal(runningViewer(sb.proj).pid, v.pid);
-    assert.match(again.systemMessage, new RegExp(String(v.port)));
-    // After /clear nothing new is said.
-    const cleared = ev('clear');
-    assert.ok(!cleared || !cleared.systemMessage);
+    for (const source of ['startup', 'resume', 'clear']) {
+      const out = handleHook({ hook_event_name: 'SessionStart', session_id: 's-' + source, cwd: sb.proj, source });
+      assert.ok(!out || !out.systemMessage, 'no viewer link is announced');
+      assert.doesNotMatch(JSON.stringify(out || {}), /127\.0\.0\.1/);
+    }
+    handleHook({ hook_event_name: 'UserPromptSubmit', session_id: 's-startup', cwd: sb.proj, prompt: 'hello' });
+    assert.equal(runningViewer(sb.proj), null, 'no viewer is running');
+    assert.equal(fs.existsSync(path.join(sb.home, 'viewers')), false);
   } finally {
-    process.env.STALE_CONTEXT_AUTOVIEW = '0';
-    if (v) stop(v);
+    delete process.env.STALE_CONTEXT_AUTOVIEW;
   }
-  // Once it stops, its record goes and the next check finds nothing.
-  for (let i = 0; i < 40 && fs.existsSync(viewerFile(sb.proj)); i++) await new Promise((r) => setTimeout(r, 50));
-  assert.equal(runningViewer(sb.proj), null);
 });
 
-test('auto-start can be turned off, and a record left by a stopped viewer is cleared', () => {
-  const sb = sandbox({ viewer: 'off' });
-  process.env.STALE_CONTEXT_AUTOVIEW = '1';
+test('view --background starts it when asked, once per project, and view --stop stops it', async () => {
+  const sb = sandbox();
+  const env = { ...process.env, STALE_CONTEXT_HOME: sb.home, CLAUDE_PROJECT_DIR: sb.proj };
+  let v = null;
   try {
-    assert.equal(autoViewOn(loadConfig(sb.proj)), false);
-    const out = handleHook({ hook_event_name: 'SessionStart', session_id: 'off', cwd: sb.proj, source: 'startup' });
-    assert.ok(!out || !out.systemMessage);
+    const first = ensureViewer(sb.proj, {}, { waitMs: 5000 });
+    assert.ok(first && first.started, 'started');
+    v = runningViewer(sb.proj);
+    assert.equal(v.port, stablePort(sb.proj), 'the same port for this project each time');
+    assert.equal((await get(v.url + 'data.json')).status, 200);
+    const again = ensureViewer(sb.proj, {}, { waitMs: 0 });
+    assert.equal(again.started, false, 'a second ask reuses it');
+    assert.equal(runningViewer(sb.proj).pid, v.pid);
+    const said = execFileSync(process.execPath, [BIN, 'view', '--stop'], { env, cwd: sb.proj, windowsHide: true }).toString();
+    assert.match(said, /Stopped the viewer/);
     assert.equal(runningViewer(sb.proj), null);
+    v = null;
+    const none = execFileSync(process.execPath, [BIN, 'view', '--stop'], { env, cwd: sb.proj, windowsHide: true }).toString();
+    assert.match(none, /No background viewer is running/);
   } finally {
-    process.env.STALE_CONTEXT_AUTOVIEW = '0';
+    if (v) { try { process.kill(v.pid, 'SIGTERM'); } catch { /* gone */ } }
   }
+});
+
+test('a record left by a stopped viewer is cleared', () => {
+  const sb = sandbox();
   fs.mkdirSync(sb.home + '/viewers', { recursive: true });
   fs.writeFileSync(viewerFile(sb.proj), JSON.stringify({ pid: 2 ** 22 + 12345, port: 41234 }));
   assert.equal(runningViewer(sb.proj), null);
   assert.equal(fs.existsSync(viewerFile(sb.proj)), false);
-  assert.equal(autoViewOn({ viewer: 'auto' }), false, 'STALE_CONTEXT_AUTOVIEW=0 wins');
-  assert.equal(typeof ensureViewer, 'function');
+});
+
+test('the page updates only when you press Refresh: no timer fetches new data', () => {
+  const client = fs.readFileSync(path.join(root, 'src', 'viewer', 'client.js'), 'utf8');
+  const timers = client.match(/setInterval\(/g) || [];
+  assert.equal(timers.length, 1, 'only the replay\'s play button uses a timer');
+  assert.match(client, /playing = setInterval\(/);
+  // The one place that asks the server for new data is refresh().
+  const fetches = [...client.matchAll(/fetch\('\/data\.json'/g)];
+  assert.equal(fetches.length, 1);
+  const inRefresh = client.slice(client.indexOf('function refresh()'), client.indexOf('function refresh()') + 400);
+  assert.match(inRefresh, /fetch\('\/data\.json'/);
+  assert.doesNotMatch(client, /setInterval\(\s*(poll|refresh)/);
+  assert.doesNotMatch(client, /setTimeout\(\s*(poll|refresh)/);
+  // The button is on the live page.
+  const page = pageHtml({ project: 'p', nodes: [], events: [], files: [], notes: [], generatedAt: Date.now() }, 'live', { token: 't' });
+  assert.match(page, /onclick: refresh/);
 });

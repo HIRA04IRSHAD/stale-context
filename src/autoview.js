@@ -1,11 +1,12 @@
-// Start the plan viewer by itself when a session starts, so it is always
-// there without running `stale-context view` by hand.
+// Run the plan viewer in the background when you ask for it
+// (`stale-context view --background`, which /stale-context view uses), so the
+// command returns and the page stays up. Nothing starts it by itself.
 //
 // One viewer per project. It runs as its own small background process on
-// 127.0.0.1, keeps the same port for the project when it can (so a bookmark
-// keeps working), writes where it is to viewers/<project>.json, and stops by
-// itself after a while with nobody looking at it. The next session (or the
-// next message) starts it again.
+// 127.0.0.1 with no window, keeps the same port for the project when it can
+// (so a bookmark keeps working), writes where it is to
+// viewers/<project>.json, and stops by itself after a while with nobody
+// using the page.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,12 +68,6 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** Auto-start is on unless the settings (or STALE_CONTEXT_AUTOVIEW=0) turn it off. */
-export function autoViewOn(cfg) {
-  if (process.env.STALE_CONTEXT_AUTOVIEW === '0') return false;
-  return cfg.viewer === 'auto';
-}
-
 /**
  * Make sure this project's viewer is running. Starts it in the background if
  * not, and waits a short moment (`waitMs`) for its address.
@@ -81,7 +76,7 @@ export function autoViewOn(cfg) {
 export function ensureViewer(dir, cfg, { waitMs = 1500 } = {}) {
   const now = runningViewer(dir);
   if (now) return { url: now.url, started: false };
-  const args = [BIN, 'view', '--auto', '--port', String(Number(cfg.viewerPort) > 0 ? Number(cfg.viewerPort) : stablePort(dir))];
+  const args = [BIN, 'view', '--serve-background', '--port', String(Number(cfg.viewerPort) > 0 ? Number(cfg.viewerPort) : stablePort(dir))];
   try {
     const child = spawn(process.execPath, args, {
       cwd: planRoot(dir),

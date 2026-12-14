@@ -37,7 +37,8 @@ Commands:
   plans                Show the plan tree for this folder
   plan <name|id>       Show one plan in full
   view [--port N]      Open the plan viewer: prints a link on this computer only
-  view --background    Start it in the background (as sessions do), or show where it runs
+  view --background    Start it in the background with no window, or show where it runs
+  view --stop          Stop this project's background viewer
   export [file]        Save the project story (tree, replay, details) as one HTML file
   note [--plan P] <text>  Add your own note to the project, or to plan P (name or id)
   plan-edit <plan> [--name N] [--summary S] [--details D] [--reason R]
@@ -123,10 +124,10 @@ switch (cmd) {
   case 'view': {
     const i = rest.indexOf('--port');
     const port = i >= 0 ? Number(rest[i + 1]) : 0;
-    if (i >= 0 && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error('Usage: stale-context view [--port N] [--background]'); process.exit(1); }
+    if (i >= 0 && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error('Usage: stale-context view [--port N] [--background | --stop]'); process.exit(1); }
     const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-    if (rest.includes('--auto')) {
-      // Started in the background by a session (see src/autoview.js).
+    if (rest.includes('--serve-background')) {
+      // The background viewer itself, started by `view --background` (see src/autoview.js).
       if (runningViewer(dir)) process.exit(0);
       let srv;
       try {
@@ -147,6 +148,14 @@ switch (cmd) {
       setInterval(() => { if (Date.now() - srv.server.lastSeen > idle) stop(); }, Math.min(idle, 60000)).unref?.();
       break;
     }
+    if (rest.includes('--stop')) {
+      const v = runningViewer(dir);
+      if (!v) { console.log('No background viewer is running for this project.'); break; }
+      try { process.kill(v.pid, 'SIGTERM'); } catch { /* gone already */ }
+      for (let k = 0; k < 30 && runningViewer(dir); k++) await new Promise((r) => setTimeout(r, 100));
+      console.log(runningViewer(dir) ? `Asked the viewer at ${v.url} to stop, but it is still running (process ${v.pid}).` : `Stopped the viewer at ${v.url}.`);
+      break;
+    }
     if (rest.includes('--background')) {
       const v = ensureViewer(dir, { viewerPort: port }, { waitMs: 3000 });
       if (!v) { console.error('The viewer did not start. Try `stale-context view` to see why.'); process.exit(1); }
@@ -155,7 +164,7 @@ switch (cmd) {
     }
     const { url } = await serveView(dir, { port });
     console.log(`Plan viewer running at ${url}`);
-    console.log('Open it in your browser. It only answers this computer and updates by itself. Press Ctrl+C to stop.');
+    console.log('Open it in your browser. It only answers this computer. Press Refresh on the page to see the latest. Press Ctrl+C to stop.');
     break;
   }
   case 'export': {

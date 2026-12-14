@@ -25,7 +25,9 @@ function slash(p) {
 }
 
 function git(root, args) {
-  return execFileSync('git', args, { cwd: root, timeout: 15000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
+  // windowsHide: the viewer runs with no console of its own, so without it Windows opens
+  // a new console window for every git call.
+  return execFileSync('git', args, { cwd: root, timeout: 15000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString('utf8');
 }
 
 // ---------------------------------------------------------------------------

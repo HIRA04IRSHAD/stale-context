@@ -22,6 +22,7 @@ function git(root, args, { env = {}, input, buffer = false } = {}) {
     timeout: 20000,
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true, // no console window flashing up on Windows
   });
   return buffer ? out : out.toString('utf8').trim();
 }
